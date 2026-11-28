@@ -217,7 +217,7 @@ nb() { sudo -u newsbot bash -c "set -a; . /etc/my-news-tg-bot.env; set +a; cd /o
   `Process: embedded 12, clustered 12 (9 new stories), pre-filter passed 4 / dropped 5, scored 4, invalid 0, failed 0`
   If the line says that a stage was skipped, check `EMBEDDINGS_API_KEY` and `ANTHROPIC_API_KEY`.
 - [ ] **Digest, dry run.** Run `nb node dist/digest.js --slot morning --dry-run`. Expected: the digest messages on stdout, then one summary line in the form `Digest morning: <status>, 6 stories, 1 messages`. Nothing is sent and nothing is stored.
-- [ ] **Real digest.** Send `/digest` in Telegram. Expected: first `Building the digest…`, then the digest with story titles, one "why this matters to me" line for each story and a link for each story. Press 👍 on one story and check that the button reacts.
+- [ ] **Real digest.** Send `/digest` in Telegram. Expected: first `Building the digest…`, then the digest with story titles, one "why this matters to me" line for each story and a link for each story. The bot chooses the slot by the local time in your time zone: before 14:00 is morning, else evening. Press 👍 on one story and check that the button reacts. If a pipeline or digest run is active, the bot answers `Another digest or collection run is active.` Try again later. If the slot was already sent today, the bot says so.
 - [ ] **Timers.** `systemctl list-timers 'newsbot-*'` shows a next run for the pipeline, both digests and autodeploy.
 
 If a step fails, read the logs (step 9) and fix the cause. Do not continue.

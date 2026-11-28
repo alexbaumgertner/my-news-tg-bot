@@ -1,6 +1,8 @@
 import { Bot } from "grammy";
 import type { BotCommand } from "grammy/types";
 import type { Db } from "../db/client.js";
+import { LockBusyError } from "../digest/lock.js";
+import type { DigestResult } from "../digest/run.js";
 import { parseFeedback } from "../feedback/callback.js";
 import { createDbFeedbackStore, type FeedbackStore } from "../feedback/store.js";
 import { DEFAULT_FEEDBACK_CONFIG, type FeedbackConfig } from "../feedback/rules.js";
@@ -18,12 +20,12 @@ export interface BotDeps {
   token: string;
   ownerId: number;
   db: Db;
-  /** Build and send a digest now. Not available until the digest task is done. */
   /** Bounds of the feedback multipliers. Default: the defaults of `FEEDBACK_*`. */
   feedback?: FeedbackConfig;
   /** Stores votes. Default: on `db`. Tests may pass a fake. */
   feedbackStore?: FeedbackStore;
-  buildDigest?: (userId: number, chatId: number) => Promise<void>;
+  /** Build and send a digest to a chat now. Throws `LockBusyError` when a run holds the lock. */
+  buildDigest?: (userId: number, chatId: number) => Promise<DigestResult | void>;
 }
 
 export function createBot(deps: BotDeps): Bot {
@@ -50,8 +52,17 @@ export function createBot(deps: BotDeps): Bot {
     }
     await ctx.reply("Building the digest…");
     try {
-      await deps.buildDigest(ownerId, ctx.chat.id);
+      const result = await deps.buildDigest(ownerId, ctx.chat.id);
+      if (result?.status === "already_sent") {
+        await ctx.reply("The digest of this slot was already sent today.");
+      } else if (result?.status === "in_progress") {
+        await ctx.reply("A digest of this slot is being sent. Try again later.");
+      }
     } catch (error) {
+      if (error instanceof LockBusyError) {
+        await ctx.reply("Another digest or collection run is active. Try again in a few minutes.");
+        return;
+      }
       console.error("digest failed", error);
       await ctx.reply("The digest failed. See the logs.");
     }
