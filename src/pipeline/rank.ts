@@ -196,6 +196,7 @@ export async function loadRankCandidates(
     .where(
       and(
         eq(scores.userId, userId),
+        eq(sources.active, true),
         gte(stories.lastItemAt, since),
         // The story must have passed the pre-filter for its current representative.
         eq(stories.prefilterStatus, "passed"),
@@ -263,6 +264,7 @@ export async function loadDegradedCandidates(
     .where(
       and(
         eq(stories.userId, userId),
+        eq(sources.active, true),
         gte(stories.lastItemAt, since),
         eq(stories.prefilterStatus, "passed"),
       ),

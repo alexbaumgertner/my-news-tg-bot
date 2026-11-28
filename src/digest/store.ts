@@ -150,7 +150,7 @@ export function createDbDigestStore(options: DbDigestStoreOptions): DigestStore 
         .from(stories)
         .innerJoin(items, eq(items.id, stories.representativeItemId))
         .innerJoin(sources, eq(sources.id, items.sourceId))
-        .where(and(eq(stories.userId, userId), inArray(stories.id, ids)));
+        .where(and(eq(stories.userId, userId), eq(sources.active, true), inArray(stories.id, ids)));
       const scoreRows = await db
         .select({
           storyId: scores.storyId,
@@ -189,9 +189,11 @@ export function createDbDigestStore(options: DbDigestStoreOptions): DigestStore 
       const [row] = await db
         .select({ items: count(), sources: countDistinct(items.sourceId) })
         .from(items)
+        .innerJoin(sources, eq(sources.id, items.sourceId))
         .where(
           and(
             eq(items.userId, userId),
+            eq(sources.active, true),
             gte(items.fetchedAt, since),
             shownStoryIds.length > 0
               ? or(isNull(items.storyId), notInArray(items.storyId, shownStoryIds))

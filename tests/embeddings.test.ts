@@ -147,4 +147,43 @@ describe("hosted embeddings client", () => {
       expect(calls()).toBe(4);
     });
   });
+
+  it("puts the status and a clean, cut body in the error, without secrets", async () => {
+    const body = `bad\u0000input\n${"x".repeat(1000)}`;
+    const fetchImpl = (async () => new Response(body, { status: 400 })) as unknown as typeof fetch;
+    const error = (await client(fetchImpl)
+      .embed(["a"])
+      .catch((e: unknown) => e)) as Error;
+    expect(error.message).toMatch(/HTTP 400: bad input/);
+    expect(error.message.length).toBeLessThan(400);
+    expect(error.message.includes("\u0000")).toBe(false);
+    expect(error.message).not.toMatch(/key|Bearer/);
+  });
+
+  it("splits a batch on HTTP 400 and skips only the bad input", async () => {
+    let calls = 0;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      calls++;
+      const { input } = JSON.parse(init.body as string) as { input: string[] };
+      if (input.includes("bad")) return new Response("input too long", { status: 400 });
+      return okResponse(input.length, 5);
+    }) as unknown as typeof fetch;
+    const outcome = await client(fetchImpl, { batchSize: 4 }).embedTolerant!([
+      "a",
+      "bad",
+      "c",
+      "d",
+    ]);
+    expect(outcome.vectors.map((v) => v !== null)).toEqual([true, false, true, true]);
+    expect(outcome.rejected).toHaveLength(1);
+    expect(outcome.rejected[0]).toMatchObject({ index: 1 });
+    expect(outcome.rejected[0]!.message).toContain("input too long");
+    // 400 is not retried as a transient error: 1 full + 2 halves + 2 singles + ... no repeats.
+    expect(calls).toBe(5);
+  });
+
+  it("still throws other errors in tolerant mode", async () => {
+    const fetchImpl = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
+    await expect(client(fetchImpl).embedTolerant!(["a"])).rejects.toThrow(/401/);
+  });
 });

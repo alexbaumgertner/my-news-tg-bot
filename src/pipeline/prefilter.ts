@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { Logger } from "pino";
 import type { Db } from "../db/client.js";
 import { items, sources, stories } from "../db/schema.js";
@@ -375,7 +375,12 @@ export async function runPrefilter(options: PrefilterRunOptions): Promise<Prefil
       .leftJoin(items, eq(items.id, stories.representativeItemId))
       .leftJoin(sources, eq(sources.id, items.sourceId))
       .where(
-        and(eq(stories.userId, userId), isNull(stories.prefilterStatus), gt(stories.id, cursor)),
+        and(
+          eq(stories.userId, userId),
+          or(isNull(sources.id), eq(sources.active, true)),
+          isNull(stories.prefilterStatus),
+          gt(stories.id, cursor),
+        ),
       )
       .orderBy(asc(stories.id))
       .limit(Math.min(batchSize, maxStories - done));

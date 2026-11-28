@@ -5,6 +5,28 @@ import { readCappedText } from "./robots.js";
 /** Turns texts into vectors. The result has one vector per text, in the same order. */
 export interface EmbeddingsClient {
   embed(texts: string[]): Promise<number[][]>;
+  /**
+   * Like `embed`, but HTTP 400 on one input does not fail the call. The client splits the
+   * batch until it finds the bad inputs. The result has `null` for each rejected input.
+   * Other errors still throw. Optional: a client without it is used through `embed`.
+   */
+  embedTolerant?(texts: string[]): Promise<EmbedOutcome>;
+}
+
+export interface EmbedOutcome {
+  /** One entry per text, in the same order. Null when the API rejected that text. */
+  vectors: (number[] | null)[];
+  /** Rejected texts with the reason from the API. */
+  rejected: { index: number; message: string }[];
+}
+
+const MAX_BODY_CHARS = 300;
+
+/** Make a response body safe for a log or an error message: no control characters, cut. */
+export function sanitizeBody(body: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = body.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
+  return clean.length > MAX_BODY_CHARS ? `${clean.slice(0, MAX_BODY_CHARS)}...` : clean;
 }
 
 export class EmbeddingsError extends Error {
@@ -100,9 +122,15 @@ export function createHostedEmbeddingsClient(options: HostedEmbeddingsOptions): 
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
-      await response.body?.cancel();
+      // Read a small part of the body for the message. Never include request data.
+      let detail = "";
+      try {
+        detail = sanitizeBody(await readCappedText(response, 2_000));
+      } catch {
+        await response.body?.cancel().catch(() => undefined);
+      }
       throw new EmbeddingsError(
-        `Embeddings API returned HTTP ${response.status}`,
+        `Embeddings API returned HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
         response.status,
         parseRetryAfter(response.headers.get("retry-after"), now()),
       );
@@ -178,6 +206,29 @@ export function createHostedEmbeddingsClient(options: HostedEmbeddingsOptions): 
     throw lastError instanceof Error ? lastError : new EmbeddingsError(String(lastError));
   }
 
+  /** Embed a batch. On HTTP 400, split it in halves until the bad inputs are alone. */
+  async function bisect(
+    input: string[],
+    offset: number,
+    budget: { waitedMs: number },
+    outcome: EmbedOutcome,
+  ): Promise<void> {
+    try {
+      const vectors = await requestWithRetry(input, budget);
+      vectors.forEach((v, i) => (outcome.vectors[offset + i] = v));
+    } catch (error) {
+      if (!(error instanceof EmbeddingsError) || error.status !== 400) throw error;
+      if (input.length === 1) {
+        outcome.vectors[offset] = null;
+        outcome.rejected.push({ index: offset, message: error.message });
+        return;
+      }
+      const mid = Math.ceil(input.length / 2);
+      await bisect(input.slice(0, mid), offset, budget, outcome);
+      await bisect(input.slice(mid), offset + mid, budget, outcome);
+    }
+  }
+
   return {
     async embed(texts) {
       const out: number[][] = [];
@@ -186,6 +237,18 @@ export function createHostedEmbeddingsClient(options: HostedEmbeddingsOptions): 
         out.push(...(await requestWithRetry(texts.slice(i, i + batchSize), budget)));
       }
       return out;
+    },
+    async embedTolerant(texts) {
+      const outcome: EmbedOutcome = {
+        vectors: new Array<number[] | null>(texts.length).fill(null),
+        rejected: [],
+      };
+      const budget = { waitedMs: 0 };
+      for (let i = 0; i < texts.length; i += batchSize) {
+        await bisect(texts.slice(i, i + batchSize), i, budget, outcome);
+      }
+      outcome.rejected.sort((a, b) => a.index - b.index);
+      return outcome;
     },
   };
 }
