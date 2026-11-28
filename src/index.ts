@@ -1,8 +1,9 @@
 import { createBot, startBot } from "./bot/bot.js";
+import { createBotDeps } from "./bot/deps.js";
 import { ConfigError, loadConfig } from "./config.js";
 import { createDb } from "./db/client.js";
-import { feedbackConfig } from "./config.js";
 import { createLogger } from "./logger.js";
+import { loadProfileOrExample } from "./profile.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -10,12 +11,8 @@ async function main(): Promise<void> {
   logger.info({ sources: config.sources.length }, "Configuration loaded");
 
   const { db, client } = createDb(config.env.DATABASE_URL);
-  const bot = createBot({
-    token: config.env.TELEGRAM_BOT_TOKEN,
-    ownerId: config.env.TELEGRAM_OWNER_ID,
-    db,
-    feedback: feedbackConfig(config.env),
-  });
+  const profile = loadProfileOrExample(config.env.CONFIG_DIR, logger);
+  const bot = createBot(createBotDeps({ env: config.env, db, logger, profile }));
   bot.catch((err) => logger.error({ err: err.error }, "Bot error"));
 
   const stop = async (): Promise<void> => {
