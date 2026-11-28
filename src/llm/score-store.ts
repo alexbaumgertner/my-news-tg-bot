@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gte, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { items, llmBatches, llmUsage, scores, stories } from "../db/schema.js";
+import { items, llmBatches, llmUsage, scores, sources, stories } from "../db/schema.js";
 import type { LlmUsage } from "./provider.js";
 import type { StoryScore } from "./score-schema.js";
 
@@ -120,9 +120,11 @@ export function createDbScoringStore(db: Db, userId: number): ScoringStore {
         })
         .from(stories)
         .innerJoin(items, eq(items.id, stories.representativeItemId))
+        .innerJoin(sources, eq(sources.id, items.sourceId))
         .where(
           and(
             eq(stories.userId, userId),
+            eq(sources.active, true),
             eq(stories.prefilterStatus, "passed"),
             or(isNull(stories.scoreFailedItemId), ne(stories.scoreFailedItemId, items.id)),
             notExists(

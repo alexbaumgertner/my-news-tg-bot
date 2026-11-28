@@ -108,7 +108,7 @@ export async function embedPendingItems(
   options: Pick<
     DedupOptions,
     "db" | "userId" | "embeddings" | "batchSize" | "maxItems" | "itemMaxAgeMs" | "now"
-  >,
+  > & { logger?: Logger },
   progress: { count: number } = { count: 0 },
 ): Promise<number> {
   const { db, userId, embeddings } = options;
@@ -127,9 +127,11 @@ export async function embedPendingItems(
         effectiveAt: sql<string>`${effectiveTime}::text`,
       })
       .from(items)
+      .innerJoin(sources, eq(sources.id, items.sourceId))
       .where(
         and(
           eq(items.userId, userId),
+          eq(sources.active, true),
           isNull(items.embedding),
           notTooOld(options),
           beforeCursor(cursor),
@@ -142,15 +144,30 @@ export async function embedPendingItems(
     cursor = { at: last.effectiveAt, id: last.id };
     const inputs = rows.map((row) => embeddingInput(row.title, row.text));
     const unique = [...new Set(inputs)];
-    const vectors = await embeddings.embed(unique);
+    let vectors: (number[] | null)[];
+    if (embeddings.embedTolerant) {
+      const outcome = await embeddings.embedTolerant(unique);
+      vectors = outcome.vectors;
+      for (const bad of outcome.rejected) {
+        // The bad item stays without a vector. The next batch does not wait for it.
+        const rejectedItems = rows
+          .filter((_, i) => inputs[i] === unique[bad.index])
+          .map((row) => row.id);
+        options.logger?.warn(
+          { itemIds: rejectedItems, response: bad.message },
+          "Embeddings API rejected an item. The item is skipped.",
+        );
+      }
+    } else {
+      vectors = await embeddings.embed(unique);
+    }
     if (vectors.length !== unique.length) throw new Error("Embeddings count does not match input");
     const byInput = new Map(unique.map((input, i) => [input, vectors[i]!]));
     await db.transaction(async (tx) => {
       for (let i = 0; i < rows.length; i++) {
-        await tx
-          .update(items)
-          .set({ embedding: byInput.get(inputs[i]!)! })
-          .where(eq(items.id, rows[i]!.id));
+        const vector = byInput.get(inputs[i]!);
+        if (!vector) continue;
+        await tx.update(items).set({ embedding: vector }).where(eq(items.id, rows[i]!.id));
       }
     });
     done += rows.length;
@@ -182,6 +199,7 @@ export function createDbStoryStore(db: Db, userId: number): StoryStore {
         .where(
           and(
             eq(stories.userId, userId),
+            eq(sources.active, true),
             isNotNull(stories.embedding),
             gte(stories.lastItemAt, from),
             lte(stories.lastItemAt, to),
@@ -285,6 +303,7 @@ export async function clusterPendingItems(
       .where(
         and(
           eq(items.userId, userId),
+          eq(sources.active, true),
           isNull(items.storyId),
           isNotNull(items.embedding),
           notTooOld(options),
