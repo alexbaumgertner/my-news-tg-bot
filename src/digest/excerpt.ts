@@ -1,5 +1,3 @@
-import { cleanText } from "../pipeline/normalize.js";
-
 /** Settings of the excerpt under a story. `paragraphs` 0 turns the excerpt off. */
 export interface ExcerptOptions {
   paragraphs: number;
@@ -16,21 +14,17 @@ export function excerptSourceChars(options: ExcerptOptions | undefined): number 
 const MAX_INPUT_CHARS = 20_000;
 /** Do not cut a paragraph when less than this many characters of room are left. */
 const MIN_PARTIAL_CHARS = 80;
-const BLOCK_END = /<\/(?:p|div|li|h[1-6]|blockquote|tr|section|article)\s*>|<br\s*\/?>/gi;
 const BOILERPLATE =
   /^(?:read more|continue reading|read the full (?:story|article)|click here|subscribe|share this|follow us|sign up|advertisement|the post .{0,300} appeared first on .{0,100}|(?:читать|читайте) (?:далее|полностью|продолжение)|подписывайтесь|подписаться|реклама)\b/i;
 const URL_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
 
 /**
- * Split item text into plain paragraphs. The stored text is plain with newlines at block
- * boundaries. Text that still holds HTML is converted first. Empty and boilerplate paragraphs
- * are dropped.
+ * Split item text into plain paragraphs. The stored text is already plain, with newlines at
+ * block boundaries. Markup characters in it are literal text and stay unchanged. Empty and
+ * boilerplate paragraphs are dropped.
  */
 export function toParagraphs(text: string): string[] {
-  let source = text.slice(0, MAX_INPUT_CHARS);
-  if (/<[a-z!/]/i.test(source) || /&[a-z#0-9]+;/i.test(source)) {
-    source = cleanText(source.replace(BLOCK_END, "\n"), MAX_INPUT_CHARS);
-  }
+  const source = text.slice(0, MAX_INPUT_CHARS);
   const paragraphs: string[] = [];
   for (const line of source.split(/\n+/)) {
     const paragraph = line.replace(/\s+/g, " ").trim();

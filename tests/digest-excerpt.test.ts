@@ -77,10 +77,12 @@ describe("toParagraphs", () => {
     expect(toParagraphs(text)).toEqual(["First one.", "Second one."]);
   });
 
-  it("converts HTML to plain paragraphs and decodes entities", () => {
-    const html =
-      "<p>First &amp; best.</p><p>Second<br>line</p><script>evil()</script><p>The post X appeared first on Y.</p>";
-    expect(toParagraphs(html)).toEqual(["First & best.", "Second", "line"]);
+  it("keeps literal markup in plain text verbatim", () => {
+    const text = "Use <dialog> rather than <div> &amp; more.\n<script>alert(1)</script>";
+    expect(toParagraphs(text)).toEqual([
+      "Use <dialog> rather than <div> &amp; more.",
+      "<script>alert(1)</script>",
+    ]);
   });
 });
 
@@ -128,6 +130,17 @@ describe("excerpt in the digest", () => {
     );
     expect(messages[0]).not.toContain("Third.");
     expect(messages[0]!.indexOf("<blockquote")).toBeLessThan(messages[0]!.indexOf("🔗"));
+  });
+
+  it("keeps literal markup in the excerpt and escapes it in the digest", () => {
+    const text = "Use <dialog> rather than <div>\n<script>alert(1)</script>";
+    expect(buildExcerpt(text, options)).toBe(text);
+    const { messages } = formatDigest({ ...base, items: [item(1, text)], excerpt: options });
+    expect(messages[0]).toContain(
+      "<blockquote expandable>Use &lt;dialog&gt; rather than &lt;div&gt;\n&lt;script&gt;alert(1)&lt;/script&gt;</blockquote>",
+    );
+    expect(messages[0]).not.toContain("<script>");
+    expect(messages[0]).not.toContain("<dialog>");
   });
 
   it("adds no blockquote when off or when there is no text", () => {
