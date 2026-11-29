@@ -429,6 +429,14 @@ describe("composeItems", () => {
     expect(report.uncomposed).toHaveLength(3);
   });
 
+  it("tells the model to write why_me in the second person", () => {
+    const { system } = buildComposePrompt(profile);
+    expect(system).toContain("Write `why_me` in the second person.");
+    expect(system).toContain('Address the reader as "you" and "your".');
+    expect(system).toContain('Never copy "I", "me", "my" or "mine" into `why_me`.');
+    expect(system).toContain('use the informal "ты" form');
+  });
+
   it("labels the prompt with a version from the file", () => {
     expect(buildComposePrompt(profile).version).toMatch(/^compose-[0-9a-f]{8}$/);
     expect(buildComposePrompt(profile, "other").version).not.toBe(
