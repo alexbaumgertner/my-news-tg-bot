@@ -8,6 +8,7 @@ import type { LlmProvider } from "../llm/provider.js";
 import type { UsageStore } from "../llm/score-store.js";
 import type { DigestKind, RankedStory } from "../pipeline/rank.js";
 import type { Profile } from "../profile.js";
+import { excerptSourceChars, type ExcerptOptions } from "./excerpt.js";
 import { formatDegradedDigest, formatDigest, formatEmptyDigest, safeUrl } from "./format.js";
 
 /** Sends one Telegram HTML message and returns its message id. Tests use a fake. */
@@ -50,7 +51,15 @@ export interface DigestStore {
   rankDegraded(kind: DigestKind, now: Date): Promise<RankedStory[]>;
   /** Counts since `since`, for the daily log line. */
   daySummary(since: Date): Promise<DaySummary>;
-  loadComposeStories(ranked: RankedStory[], maxChars: number): Promise<ComposeStory[]>;
+  /**
+   * `maxChars` is the text the composer reads. `excerptChars` is the text that the excerpt
+   * needs. The store loads the larger of the two.
+   */
+  loadComposeStories(
+    ranked: RankedStory[],
+    maxChars: number,
+    excerptChars?: number,
+  ): Promise<ComposeStory[]>;
   /** Items collected since `since` that are not in the shown stories, and their sources. */
   countFilteredOut(
     since: Date,
@@ -108,6 +117,8 @@ export interface DigestRunOptions {
   windowHours: number;
   model: string;
   maxChars: number;
+  /** Excerpt under each story. Omit or set `paragraphs` to 0 to turn it off. */
+  excerpt?: ExcerptOptions;
   maxOutputTokens: number;
   pricing: Pricing;
   dailyLimitUsd: number;
@@ -184,11 +195,19 @@ export async function runDigest(options: DigestRunOptions): Promise<DigestResult
   let records: DigestItemRecord[] = [];
   let degraded = false;
   const since = new Date(now.getTime() - options.windowHours * 3_600_000);
-  const base = { kind, language, profile: options.profile, now, timeZone: options.timeZone };
+  const base = {
+    kind,
+    language,
+    profile: options.profile,
+    now,
+    timeZone: options.timeZone,
+    excerpt: options.excerpt,
+  };
+  const excerptChars = excerptSourceChars(options.excerpt);
 
   /** Headlines and links of the given stories. No LLM call. */
   const buildDegraded = async (list: RankedStory[], reason: "unavailable" | "unscored") => {
-    const stories = await store.loadComposeStories(list, 0);
+    const stories = await store.loadComposeStories(list, 0, excerptChars);
     const probe = formatDegradedDigest({ ...base, stories, reason });
     const filteredOut = await store.countFilteredOut(
       since,
@@ -226,7 +245,7 @@ export async function runDigest(options: DigestRunOptions): Promise<DigestResult
       messages = [formatEmptyDigest({ ...base, filteredOut })];
     }
   } else {
-    const stories = await store.loadComposeStories(ranked, options.maxChars);
+    const stories = await store.loadComposeStories(ranked, options.maxChars, excerptChars);
     const report = await composeItems(stories, {
       store: options.usageStore,
       provider: options.provider,

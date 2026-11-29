@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+import { parseEnv } from "../src/config.js";
+import { feedbackKeyboard } from "../src/feedback/callback.js";
+import { buildExcerpt, excerptSourceChars, toParagraphs } from "../src/digest/excerpt.js";
+import { formatDegradedDigest, formatDigest } from "../src/digest/format.js";
+import type { ComposedItem } from "../src/llm/compose.js";
+import { profileSchema } from "../src/profile.js";
+
+const env = {
+  TELEGRAM_BOT_TOKEN: "token",
+  TELEGRAM_OWNER_ID: "123",
+  DATABASE_URL: "postgres://localhost/db",
+  CONFIG_DIR: "./config",
+};
+
+const topic = {
+  id: "ai",
+  title: "AI",
+  weight: 1,
+  description: "d",
+  keywords: ["a1", "a2", "a3", "a4", "a5"],
+};
+const profile = profileSchema.parse({
+  version: 1,
+  about_me: "A developer.",
+  hard_exclusions: { description: "x", keywords: ["gossip"] },
+  safety_exception: { description: "x", keywords: ["Antalya"] },
+  topics: [topic],
+});
+const base = {
+  kind: "morning" as const,
+  language: "en" as const,
+  profile,
+  now: new Date("2026-11-27T04:30:00Z"),
+  timeZone: "UTC",
+};
+
+function item(id: number, text: string | null): ComposedItem {
+  return {
+    storyId: id,
+    title: "t",
+    text,
+    url: `https://example.com/${id}`,
+    sourceName: "Src",
+    sourceLanguage: "en",
+    topic: "ai",
+    studyType: null,
+    whyMeHint: null,
+    headline: `Headline ${id}`,
+    summary: "Summary.",
+    whyMe: "Why.",
+  };
+}
+
+describe("excerpt env values", () => {
+  it("defaults to 5 paragraphs and 1500 characters", () => {
+    const parsed = parseEnv(env);
+    expect(parsed.DIGEST_EXCERPT_PARAGRAPHS).toBe(5);
+    expect(parsed.DIGEST_EXCERPT_MAX_CHARS).toBe(1500);
+  });
+
+  it("clamps paragraphs to 1..10 and keeps 0 as off", () => {
+    const paragraphs = (value: string) =>
+      parseEnv({ ...env, DIGEST_EXCERPT_PARAGRAPHS: value }).DIGEST_EXCERPT_PARAGRAPHS;
+    expect(paragraphs("0")).toBe(0);
+    expect(paragraphs("1")).toBe(1);
+    expect(paragraphs("7")).toBe(7);
+    expect(paragraphs("10")).toBe(10);
+    expect(paragraphs("25")).toBe(10);
+    expect(paragraphs("-3")).toBe(1);
+  });
+});
+
+describe("toParagraphs", () => {
+  it("splits plain text on newlines and drops empty and boilerplate paragraphs", () => {
+    const text = "First one.\n\n  \n---\nRead more\nhttps://example.com/x\nSecond one.";
+    expect(toParagraphs(text)).toEqual(["First one.", "Second one."]);
+  });
+
+  it("converts HTML to plain paragraphs and decodes entities", () => {
+    const html =
+      "<p>First &amp; best.</p><p>Second<br>line</p><script>evil()</script><p>The post X appeared first on Y.</p>";
+    expect(toParagraphs(html)).toEqual(["First & best.", "Second", "line"]);
+  });
+});
+
+describe("buildExcerpt", () => {
+  const text = ["One one one.", "Two two two.", "Three three.", "Four four."].join("\n");
+
+  it("takes the first N paragraphs verbatim", () => {
+    expect(buildExcerpt(text, { paragraphs: 2, maxChars: 1500 })).toBe(
+      "One one one.\nTwo two two.",
+    );
+  });
+
+  it("returns null when off, empty or without usable paragraphs", () => {
+    expect(buildExcerpt(text, { paragraphs: 0, maxChars: 1500 })).toBeNull();
+    expect(buildExcerpt(null, { paragraphs: 5, maxChars: 1500 })).toBeNull();
+    expect(buildExcerpt("---\n...", { paragraphs: 5, maxChars: 1500 })).toBeNull();
+    expect(excerptSourceChars({ paragraphs: 0, maxChars: 1500 })).toBe(0);
+    expect(excerptSourceChars(undefined)).toBe(0);
+  });
+
+  it("cuts a long first paragraph at a word and respects the character cap", () => {
+    const long = "word ".repeat(200).trim();
+    const excerpt = buildExcerpt(long, { paragraphs: 5, maxChars: 100 })!;
+    expect(excerpt.length).toBeLessThanOrEqual(100);
+    expect(excerpt.endsWith("…")).toBe(true);
+  });
+
+  it("stops before a paragraph that does not fit", () => {
+    const two = `${"a".repeat(90)}\n${"b".repeat(90)}`;
+    expect(buildExcerpt(two, { paragraphs: 5, maxChars: 100 })).toBe("a".repeat(90));
+  });
+});
+
+describe("excerpt in the digest", () => {
+  const options = { paragraphs: 2, maxChars: 1500 };
+
+  it("renders an escaped expandable blockquote before the source link", () => {
+    const { messages } = formatDigest({
+      ...base,
+      items: [item(1, "Fish & chips, 1 < 2 > 0\nSecond.\nThird.")],
+      excerpt: options,
+    });
+    expect(messages[0]).toContain(
+      "<blockquote expandable>Fish &amp; chips, 1 &lt; 2 &gt; 0\nSecond.</blockquote>",
+    );
+    expect(messages[0]).not.toContain("Third.");
+    expect(messages[0]!.indexOf("<blockquote")).toBeLessThan(messages[0]!.indexOf("🔗"));
+  });
+
+  it("adds no blockquote when off or when there is no text", () => {
+    const off = formatDigest({ ...base, items: [item(1, "Text.")] });
+    expect(off.messages[0]).not.toContain("blockquote");
+    const none = formatDigest({ ...base, items: [item(1, null)], excerpt: options });
+    expect(none.messages[0]).not.toContain("blockquote");
+  });
+
+  it("keeps every message under 4096 and maps buttons to the right story after splitting", () => {
+    const long = Array.from({ length: 10 }, () => "x & y ".repeat(40).trim()).join("\n");
+    const items = Array.from({ length: 12 }, (_, i) => item(i + 1, long));
+    const formatted = formatDigest({
+      ...base,
+      items,
+      excerpt: { paragraphs: 10, maxChars: 3000 },
+    });
+    expect(formatted.messages.length).toBeGreaterThan(1);
+    for (const message of formatted.messages) expect(message.length).toBeLessThanOrEqual(4096);
+
+    const itemIds = items.map((_, i) => 100 + i);
+    const seen: number[] = [];
+    formatted.messages.forEach((message, index) => {
+      const positions = formatted.messageItems[index]!;
+      for (const position of positions) {
+        // The number in the text is the position that the button uses.
+        expect(message).toContain(
+          `${position}. <b>Headline ${formatted.shown[position - 1]!.storyId}</b>`,
+        );
+        seen.push(position);
+      }
+      const keyboard = feedbackKeyboard(positions, itemIds);
+      expect(keyboard.inline_keyboard).toHaveLength(positions.length);
+      keyboard.inline_keyboard.forEach((row, i) => {
+        expect(row[0]!.text).toBe(`👍 ${positions[i]}`);
+        expect(row[0]!.callback_data).toContain(String(itemIds[positions[i]! - 1]));
+      });
+    });
+    expect(seen).toEqual(items.map((_, i) => i + 1));
+  });
+
+  it("adds the excerpt in the degraded digest too", () => {
+    const { messages, messageItems } = formatDegradedDigest({
+      ...base,
+      stories: [
+        {
+          storyId: 1,
+          topic: "ai",
+          title: "Title",
+          url: "https://example.com/1",
+          sourceName: "Src",
+          text: "Para one.\nPara two.\nPara three.",
+        },
+      ],
+      excerpt: options,
+    });
+    expect(messages[0]).toContain("<blockquote expandable>Para one.\nPara two.</blockquote>");
+    expect(messageItems.flat()).toEqual([1]);
+  });
+});
