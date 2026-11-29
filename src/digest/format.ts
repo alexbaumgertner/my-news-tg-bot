@@ -2,6 +2,7 @@ import type { ComposedItem } from "../llm/compose.js";
 import type { DigestLanguage } from "../llm/compose-schema.js";
 import { GENERAL_BUCKET, SAFETY_BUCKET, type DigestKind } from "../pipeline/rank.js";
 import type { Profile } from "../profile.js";
+import { buildExcerpt, type ExcerptOptions } from "./excerpt.js";
 
 /** Telegram's limit for the text of one message. */
 export const TELEGRAM_LIMIT = 4096;
@@ -19,6 +20,8 @@ export interface DigestInput {
   filteredOut?: { items: number; sources: number };
   /** Test hook. Default: the Telegram limit. */
   limit?: number;
+  /** Excerpt under each story. Omit, or set `paragraphs` to 0, for no excerpt. */
+  excerpt?: ExcerptOptions;
 }
 
 export interface FormattedDigest {
@@ -154,18 +157,54 @@ export function safeUrl(value: string): string | null {
   }
 }
 
-function formatItem(item: ComposedItem, number: number, language: DigestLanguage, url: string) {
+/** Room kept free in a message for the topic header, so that an item always fits with it. */
+const HEADER_RESERVE = 300;
+
+/**
+ * The excerpt as an expandable blockquote, or null. The text is cut when the escaped item
+ * would not fit in one message.
+ */
+function excerptBlock(
+  text: string | null | undefined,
+  options: ExcerptOptions | undefined,
+  restLength: number,
+  limit: number,
+): string | null {
+  if (!options) return null;
+  let excerpt = buildExcerpt(text ?? null, options);
+  const tags = "<blockquote expandable></blockquote>\n".length;
+  while (excerpt && escapeHtml(excerpt).length + tags + restLength > limit - HEADER_RESERVE) {
+    // Escaping can make the text longer than the setting. Cut 20% until it fits.
+    excerpt =
+      excerpt.length < 50
+        ? null
+        : `${excerpt.slice(0, Math.floor(excerpt.length * 0.8)).trimEnd()}…`;
+  }
+  return excerpt ? `<blockquote expandable>${escapeHtml(excerpt)}</blockquote>` : null;
+}
+
+function formatItem(
+  item: ComposedItem,
+  number: number,
+  language: DigestLanguage,
+  url: string,
+  excerpt: ExcerptOptions | undefined,
+  limit: number,
+) {
   const labels = LABELS[language];
   const studyLabel = item.studyType
     ? (STUDY_TYPE_LABELS[language][item.studyType] ?? STUDY_TYPE_LABELS[language].other)
     : null;
   const tag = studyLabel ? ` [${escapeHtml(studyLabel)}]` : "";
-  return [
+  const before = [
     `${number}. <b>${escapeHtml(item.headline)}</b>${tag}`,
     escapeHtml(item.summary),
     `→ ${labels.why}: ${escapeHtml(item.whyMe)}`,
-    `🔗 <a href="${escapeAttr(url)}">${escapeHtml(item.sourceName)}</a> · ${escapeHtml(item.sourceLanguage.toUpperCase())}`,
-  ].join("\n");
+  ];
+  const after = `🔗 <a href="${escapeAttr(url)}">${escapeHtml(item.sourceName)}</a> · ${escapeHtml(item.sourceLanguage.toUpperCase())}`;
+  const restLength = before.join("\n").length + after.length + 2;
+  const quote = excerptBlock(item.text, excerpt, restLength, limit);
+  return [...before, ...(quote ? [quote] : []), after].join("\n");
 }
 
 /** The text of one item and its position in the digest. */
@@ -239,7 +278,10 @@ export function formatDigest(input: DigestInput): FormattedDigest {
     for (const { item, url } of groups.get(topicId)!) {
       number++;
       shown.push(item);
-      texts.push({ text: formatItem(item, number, input.language, url), position: number });
+      texts.push({
+        text: formatItem(item, number, input.language, url, input.excerpt, limit),
+        position: number,
+      });
     }
     blocks.push(...packTopic(header, texts, limit));
   }
@@ -321,6 +363,8 @@ export interface DegradedStory {
   title: string;
   url: string;
   sourceName: string;
+  /** Item text for the excerpt. */
+  text?: string | null;
 }
 
 export interface DegradedDigestInput extends Omit<DigestInput, "items"> {
@@ -379,10 +423,9 @@ export function formatDegradedDigest(input: DegradedDigestInput): FormattedDegra
       shown.push(story);
       // The title comes from a remote source. Cap its length so that a message stays small.
       const title = story.title.slice(0, MAX_DEGRADED_TITLE_CHARS);
-      texts.push({
-        text: `${number}. <a href="${escapeAttr(url)}">${escapeHtml(title)}</a> · ${escapeHtml(story.sourceName)}`,
-        position: number,
-      });
+      const line = `${number}. <a href="${escapeAttr(url)}">${escapeHtml(title)}</a> · ${escapeHtml(story.sourceName)}`;
+      const quote = excerptBlock(story.text, input.excerpt, line.length + 1, limit);
+      texts.push({ text: quote ? `${line}\n${quote}` : line, position: number });
     }
     blocks.push(...packTopic(header, texts, limit));
   }

@@ -134,14 +134,16 @@ export function createDbDigestStore(options: DbDigestStoreOptions): DigestStore 
       };
     },
 
-    async loadComposeStories(ranked, maxChars) {
+    async loadComposeStories(ranked, maxChars, excerptChars = 0) {
       if (ranked.length === 0) return [];
+      // The excerpt may need more text than the composer. The composer cuts its own input.
+      const loadChars = Math.max(maxChars, excerptChars);
       const ids = ranked.map((r) => r.storyId);
       const rows = await db
         .select({
           storyId: stories.id,
           title: stories.title,
-          text: sql<string | null>`left(${items.text}, ${maxChars})`,
+          text: sql<string | null>`left(${items.text}, ${loadChars})`,
           url: items.url,
           sourceName: sources.name,
           sourceLanguage: sources.language,

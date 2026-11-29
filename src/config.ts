@@ -5,6 +5,12 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { FeedbackConfig } from "./feedback/rules.js";
 
+/** Clamp the excerpt paragraph count to 1..10. 0 stays 0 (off). */
+export function clampParagraphs(value: number): number {
+  if (value === 0) return 0;
+  return Math.min(10, Math.max(1, value));
+}
+
 export class ConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -35,6 +41,13 @@ const envSchema = z.object({
   SCORING_MAX_CHARS: z.coerce.number().int().min(100).max(20_000).default(1500),
   SCORING_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(100).max(4000).default(500),
   COMPOSE_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(200).max(4000).default(800),
+  // Excerpt under each story. Paragraphs: clamped to 1..10, 0 turns it off.
+  DIGEST_EXCERPT_PARAGRAPHS: z.coerce
+    .number()
+    .int()
+    .default(5)
+    .transform((value) => clampParagraphs(value)),
+  DIGEST_EXCERPT_MAX_CHARS: z.coerce.number().int().min(100).max(3000).default(1500),
   EMBEDDINGS_API_KEY: z.string().optional(),
   EMBEDDINGS_API_URL: z.string().url().default("https://api.voyageai.com/v1/embeddings"),
   EMBEDDINGS_MODEL: z.string().min(1).default("voyage-3.5"),

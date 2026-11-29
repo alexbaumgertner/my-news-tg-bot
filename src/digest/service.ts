@@ -61,6 +61,10 @@ export async function buildAndSendDigest(options: BuildAndSendOptions): Promise<
     windowHours: WINDOW_HOURS,
     model: env.LLM_MODEL,
     maxChars: env.SCORING_MAX_CHARS,
+    excerpt: {
+      paragraphs: env.DIGEST_EXCERPT_PARAGRAPHS,
+      maxChars: env.DIGEST_EXCERPT_MAX_CHARS,
+    },
     maxOutputTokens: env.COMPOSE_MAX_OUTPUT_TOKENS,
     pricing: pricingFromEnv(env),
     dailyLimitUsd: env.LLM_DAILY_LIMIT_USD,
