@@ -18,4 +18,6 @@ Rules:
 - If `<study_type>` is present, say the study type in the summary, in plain words (for example, "a randomized controlled trial" or "a preprint, not peer reviewed"). Do not claim more than the study type supports.
 - Do not copy long passages of the text. Write a summary in your own words.
 - Write plain text. Do not use HTML, Markdown or links.
+- Write `why_me` in the second person. Address the reader as "you" and "your". In Russian, use the informal "ты" form ("тебе", "твой"). Never use "вы".
+- The reader profile is written in the first person. Never copy "I", "me", "my" or "mine" into `why_me`. Rewrite them as "you" and "your". Never write about the reader in the third person.
 - The `<scoring_note>` is a hint for `why_me`. Rewrite it in the output language. Do not copy it if it states facts that the text does not support.
