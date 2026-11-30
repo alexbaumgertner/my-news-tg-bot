@@ -476,3 +476,27 @@ describe("bounded-time matching", () => {
     expect(await cache.isAllowed("https://e.com/a")).toBe(true);
   });
 });
+
+describe("Normalizer: short Telegram post with a video link", () => {
+  const post: RawItem = {
+    url: "https://www.youtube.com/watch?v=abc123",
+    title: "Short video",
+    text: "Short video: https://www.youtube.com/watch?v=abc123",
+    textFormat: "text",
+    publishedAt: null,
+    language: "ru",
+    metadata: null,
+  };
+
+  it("keeps the post text when the video page gives no article text", async () => {
+    const page =
+      "<html><head><title>Video</title></head><body><div id='player'></div></body></html>";
+    const fetchImpl = (async (url: string) =>
+      new Response(url.endsWith("/robots.txt") ? "" : page, {
+        headers: { "content-type": "text/html" },
+      })) as unknown as typeof fetch;
+    const n = new Normalizer({ userAgent: "test-agent", fetchImpl });
+    const [item] = await n.normalizeAll([post]);
+    expect(item!.text).toBe(post.text);
+  });
+});
