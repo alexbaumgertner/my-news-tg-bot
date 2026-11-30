@@ -226,7 +226,7 @@ sources:
     poll_interval: 3h
     active: false
     verified: false
-    notes: "Checked 2026-11-26: channel exists (~33K subscribers), but the web preview t.me/s/ is disabled. Needs MTProto (v1). Posts re-share The Economist issues; link to economist.com, never to files. Alternative: an official Economist RSS feed."
+    notes: "Checked 2026-11-26: channel exists (~33K subscribers). Rechecked 2026-12-01: the web preview t.me/s/ is still disabled. The source stays inactive. MTProto is deferred to the backlog. Posts re-share The Economist issues; link to economist.com, never to files. Alternative: an official Economist RSS feed."
 
   - id: tg-zakat-podcast
     name: "Telegram: zakat_podcast"
@@ -239,6 +239,42 @@ sources:
     active: true
     verified: true
     notes: "Verified 2026-11-26: web preview works. \"Zakat Imperii\" (Andrei Aksyonov): history of the Russian Empire, podcast and posts (~31K subscribers). Not current news. Add a low-weight `history` topic to the profile (#1)."
+
+  - id: tg-blognot
+    name: "Telegram: blognot"
+    type: telegram_web
+    url: https://t.me/s/blognot
+    language: ru
+    topics: [agentic_ai]
+    trust: 3
+    poll_interval: 3h
+    active: true
+    verified: true
+    notes: "Verified 2026-12-01: web preview works. Channel title: БлоGнот (~13.5K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
+
+  - id: tg-nackepelo
+    name: "Telegram: Nackepelo"
+    type: telegram_web
+    url: https://t.me/s/Nackepelo
+    language: ru
+    topics: [economy, history]
+    trust: 2
+    poll_interval: 3h
+    active: true
+    verified: true
+    notes: "Verified 2026-12-01: web preview works. Channel title: Накипело. Майкл Наки (~215K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
+
+  - id: tg-tobeor
+    name: "Telegram: ToBeOr_Official"
+    type: telegram_web
+    url: https://t.me/s/ToBeOr_Official
+    language: ru
+    topics: [economy, history]
+    trust: 2
+    poll_interval: 3h
+    active: true
+    verified: true
+    notes: "Verified 2026-12-01: web preview works. Channel title: Быть Или (~304K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
 
   # ===== Added in issue #2 =====
 

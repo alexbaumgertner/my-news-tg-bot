@@ -148,6 +148,40 @@ describe("TelegramWebFetcher", () => {
     expect(sleep).toHaveBeenCalledWith(1500);
   });
 
+  describe("opinion channel (anonymized fixture)", () => {
+    it("keeps a text post with an external link and skips a media-only post", async () => {
+      const { fetcher } = makeFetcher(fixture("opinion_channel"));
+      const result = await fetcher.fetch(source("example_channel", "ru"), null);
+      expect(result.items.map((i) => i.metadata)).toEqual([
+        {
+          telegram: {
+            channel: "example_channel",
+            postId: 102,
+            permalink: "https://t.me/example_channel/102",
+          },
+        },
+        {
+          telegram: {
+            channel: "example_channel",
+            postId: 103,
+            permalink: "https://t.me/example_channel/103",
+          },
+        },
+      ]);
+      const linked = result.items[0]!;
+      expect(linked.url).toBe("https://example.com/report?id=1");
+      expect(linked.textFormat).toBe("text");
+      expect(linked.title).toBe("Заметка о новом отчёте!");
+      expect(linked.text).toContain("Мой комментарий");
+    });
+
+    it("does not copy media into the items", async () => {
+      const { fetcher } = makeFetcher(fixture("opinion_channel"));
+      const result = await fetcher.fetch(source("example_channel", "ru"), null);
+      expect(JSON.stringify(result.items)).not.toContain("cdn.example.invalid");
+    });
+  });
+
   describe("paging", () => {
     const channel = "zakat_podcast";
     const html = fixture("zakat_podcast");
