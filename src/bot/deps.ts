@@ -6,6 +6,7 @@ import { buildAndSendDigest } from "../digest/service.js";
 import type { Logger } from "pino";
 import type { Profile } from "../profile.js";
 import type { BotDeps } from "./bot.js";
+import { resolveVersion } from "./info.js";
 import { getSettings } from "./settings.js";
 
 export interface BotDepsInput {
@@ -28,6 +29,7 @@ export function createBotDeps(input: BotDepsInput): BotDeps {
     ownerId: env.TELEGRAM_OWNER_ID,
     db,
     feedback: feedbackConfig(env),
+    version: resolveVersion(),
     buildDigest: async (_userId, chatId) => {
       const settings = await getSettings(db, env.TELEGRAM_OWNER_ID);
       const kind = pickSlot(now(), settings.timezone);

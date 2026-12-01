@@ -27,8 +27,15 @@ describe("parse", () => {
 });
 
 describe("commands", () => {
-  it("lists the four MVP commands", () => {
-    expect(COMMANDS.map((c) => c.command)).toEqual(["start", "digest", "lang", "schedule"]);
+  it("lists the six commands", () => {
+    expect(COMMANDS.map((c) => c.command)).toEqual([
+      "start",
+      "digest",
+      "lang",
+      "schedule",
+      "info",
+      "last",
+    ]);
   });
 });
 
@@ -41,15 +48,15 @@ describe("whitelist", () => {
       calls.push(method);
       return Promise.resolve({ ok: true, result: true } as never);
     });
-    const update = (fromId: number) => ({
+    const update = (fromId: number, text = "/digest") => ({
       update_id: 1,
       message: {
         message_id: 1,
         date: 0,
         chat: { id: fromId, type: "private" as const, first_name: "x" },
         from: { id: fromId, is_bot: false, first_name: "x" },
-        text: "/digest",
-        entities: [{ type: "bot_command" as const, offset: 0, length: 7 }],
+        text,
+        entities: [{ type: "bot_command" as const, offset: 0, length: text.length }],
       },
     });
     return { bot, calls, update };
@@ -58,6 +65,13 @@ describe("whitelist", () => {
   it("ignores other users silently", async () => {
     const { bot, calls, update } = setup();
     await bot.handleUpdate(update(2));
+    expect(calls).toEqual([]);
+  });
+
+  it("ignores other users for /info and /last", async () => {
+    const { bot, calls, update } = setup();
+    await bot.handleUpdate(update(2, "/info"));
+    await bot.handleUpdate(update(2, "/last"));
     expect(calls).toEqual([]);
   });
 
