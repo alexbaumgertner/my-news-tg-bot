@@ -71,19 +71,31 @@ export function createBot(deps: BotDeps): Bot {
     const header = formatDigestHeader(digest, settings.timezone);
     // The digest went to the bound chat. Fall back to this chat.
     const fromChatId = settings.chatId ?? ctx.chat.id;
+    const total = digest.messageIds.length;
+    let headerSent = false;
+    let copied = 0;
     try {
-      if (digest.messageIds.length === 0) throw new Error("no stored message ids");
+      if (total === 0) throw new Error("no stored message ids");
       await ctx.reply(header);
-      for (let i = 0; i < digest.messageIds.length; i += COPY_CHUNK) {
-        await ctx.api.copyMessages(
+      headerSent = true;
+      for (let i = 0; i < total; i += COPY_CHUNK) {
+        // Telegram skips messages that it cannot copy. Count the ids that it returns.
+        const result = await ctx.api.copyMessages(
           ctx.chat.id,
           fromChatId,
           digest.messageIds.slice(i, i + COPY_CHUNK),
         );
+        copied += result.length;
+      }
+      if (copied < total) {
+        await ctx.reply(
+          `${total - copied} of ${total} messages are not available. They may be deleted.`,
+        );
       }
     } catch (error) {
       console.error("last digest copy failed", error);
-      await ctx.reply(`${header}\nThe messages are not available. They may be deleted or too old.`);
+      const notice = "The messages are not available. They may be deleted or too old.";
+      await ctx.reply(headerSent ? notice : `${header}\n${notice}`);
     }
   });
 
