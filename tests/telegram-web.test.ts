@@ -28,33 +28,31 @@ function makeFetcher(body: string, status = 200) {
 
 describe("parseTelegramPreview", () => {
   it("parses id, date, text and permalink of every post", () => {
-    const { posts, messageBlocks, malformedBlocks } = parseTelegramPreview(
-      fixture("zakat_podcast"),
-    );
+    const { posts, messageBlocks, malformedBlocks } = parseTelegramPreview(fixture("channel_a"));
     expect(messageBlocks).toBe(15);
     expect(malformedBlocks).toBe(0);
     expect(posts).toHaveLength(15);
     const first = posts[0]!;
     expect(first.id).toBe(5245);
-    expect(first.permalink).toBe("https://t.me/zakat_podcast/5245");
+    expect(first.permalink).toBe("https://t.me/channel_a/5245");
     expect(first.publishedAt).toEqual(new Date("2026-11-11T14:25:46+00:00"));
-    expect(first.text).toBe("Курорт Моркам в Великобритании, 1900-й год\n\n#зи_фото");
+    expect(first.text).toBe("Sample post 5245\n\nBody of the sample post.");
   });
 
   it("finds the external link in the post text", () => {
-    const { posts } = parseTelegramPreview(fixture("zakat_podcast"));
-    expect(posts.find((p) => p.id === 5247)!.externalUrl).toBe("http://vitriolmag.ru/");
+    const { posts } = parseTelegramPreview(fixture("channel_a"));
+    expect(posts.find((p) => p.id === 5247)!.externalUrl).toBe("https://example.invalid/link-3");
   });
 
   it("does not treat t.me links as external", () => {
-    const { posts } = parseTelegramPreview(fixture("itsallinenglish"));
+    const { posts } = parseTelegramPreview(fixture("channel_b"));
     expect(posts).toHaveLength(7);
     expect(posts.every((p) => p.externalUrl === null)).toBe(true);
   });
 
   it("reads the inner text of a nested text block", () => {
-    const { posts } = parseTelegramPreview(fixture("itsallinenglish"));
-    expect(posts[0]!.text.startsWith("Psychologies UK - December 2026")).toBe(true);
+    const { posts } = parseTelegramPreview(fixture("channel_b"));
+    expect(posts[0]!.text.startsWith("Sample post 26541")).toBe(true);
   });
 
   it("finds no message blocks when the preview is disabled", () => {
@@ -64,69 +62,69 @@ describe("parseTelegramPreview", () => {
 
 describe("TelegramWebFetcher", () => {
   it("returns items with the external link as URL and the permalink in metadata", async () => {
-    const { fetcher } = makeFetcher(fixture("zakat_podcast"));
-    const result = await fetcher.fetch(source("zakat_podcast", "ru"), null);
+    const { fetcher } = makeFetcher(fixture("channel_a"));
+    const result = await fetcher.fetch(source("channel_a", "ru"), null);
     expect(result.items).toHaveLength(15);
-    const linked = result.items.find((i) => i.url === "http://vitriolmag.ru/")!;
+    const linked = result.items.find((i) => i.url === "https://example.invalid/link-3")!;
     expect(linked.language).toBe("ru");
     expect(linked.metadata).toEqual({
       telegram: {
-        channel: "zakat_podcast",
+        channel: "channel_a",
         postId: 5247,
-        permalink: "https://t.me/zakat_podcast/5247",
+        permalink: "https://t.me/channel_a/5247",
       },
     });
-    const plain = result.items.find((i) => i.url === "https://t.me/zakat_podcast/5245")!;
-    expect(plain.title).toBe("Курорт Моркам в Великобритании, 1900-й год");
+    const plain = result.items.find((i) => i.url === "https://t.me/channel_a/5245")!;
+    expect(plain.title).toBe("Sample post 5245");
   });
 
-  it("collects posts of itsallinenglish with permalinks as URLs", async () => {
-    const { fetcher } = makeFetcher(fixture("itsallinenglish"));
-    const result = await fetcher.fetch(source("itsallinenglish"), null);
+  it("collects posts of channel_b with permalinks as URLs", async () => {
+    const { fetcher } = makeFetcher(fixture("channel_b"));
+    const result = await fetcher.fetch(source("channel_b"), null);
     expect(result.items).toHaveLength(7);
-    expect(result.items[0]!.url).toBe("https://t.me/itsallinenglish/26541");
-    expect(result.items[0]!.title).toBe("Psychologies UK - December 2026");
+    expect(result.items[0]!.url).toBe("https://t.me/channel_b/26541");
+    expect(result.items[0]!.title).toBe("Sample post 26541");
   });
 
   it("drops posts older than `since`", async () => {
-    const { fetcher } = makeFetcher(fixture("zakat_podcast"));
-    const all = await fetcher.fetch(source("zakat_podcast"), null);
+    const { fetcher } = makeFetcher(fixture("channel_a"));
+    const all = await fetcher.fetch(source("channel_a"), null);
     const since = all.items[10]!.publishedAt!;
-    const result = await fetcher.fetch(source("zakat_podcast"), since);
+    const result = await fetcher.fetch(source("channel_a"), since);
     expect(result.items.length).toBeLessThan(all.items.length);
     expect(result.items.every((i) => i.publishedAt! >= since)).toBe(true);
   });
 
   it("returns the same items on a second run, so the database can reject repeats", async () => {
-    const { fetcher } = makeFetcher(fixture("zakat_podcast"));
-    const a = await fetcher.fetch(source("zakat_podcast"), null);
-    const b = await fetcher.fetch(source("zakat_podcast"), null);
+    const { fetcher } = makeFetcher(fixture("channel_a"));
+    const a = await fetcher.fetch(source("channel_a"), null);
+    const b = await fetcher.fetch(source("channel_a"), null);
     expect(b.items.map((i) => i.url)).toEqual(a.items.map((i) => i.url));
   });
 
   it("sends the custom User-Agent", async () => {
-    const { fetcher, fetchImpl } = makeFetcher(fixture("zakat_podcast"));
-    await fetcher.fetch(source("zakat_podcast"), null);
+    const { fetcher, fetchImpl } = makeFetcher(fixture("channel_a"));
+    await fetcher.fetch(source("channel_a"), null);
     const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect((init.headers as Record<string, string>)["User-Agent"]).toBe("test-agent");
   });
 
   it("fails loudly when the preview is disabled", async () => {
     const { fetcher } = makeFetcher(fixture("preview_disabled"));
-    await expect(fetcher.fetch(source("dbibliothek"), null)).rejects.toThrow(/No posts found/);
+    await expect(fetcher.fetch(source("channel_c"), null)).rejects.toThrow(/No posts found/);
   });
 
   it("fails loudly when the layout changes", async () => {
-    const changed = fixture("zakat_podcast")
+    const changed = fixture("channel_a")
       .replace(/data-post=/g, "data-pst=")
       .replace(/tgme_widget_message_date/g, "tgme_widget_msg_date");
     const { fetcher } = makeFetcher(changed);
-    await expect(fetcher.fetch(source("zakat_podcast"), null)).rejects.toThrow(/Layout change/);
+    await expect(fetcher.fetch(source("channel_a"), null)).rejects.toThrow(/Layout change/);
   });
 
   it("throws on an HTTP error", async () => {
     const { fetcher } = makeFetcher("nope", 404);
-    await expect(fetcher.fetch(source("zakat_podcast"), null)).rejects.toThrow(/HTTP 404/);
+    await expect(fetcher.fetch(source("channel_a"), null)).rejects.toThrow(/HTTP 404/);
   });
 
   it("waits between two requests", async () => {
@@ -137,7 +135,7 @@ describe("TelegramWebFetcher", () => {
         userAgent: "t",
         maxAttempts: 1,
         sleep,
-        fetchImpl: (async () => new Response(fixture("zakat_podcast"))) as typeof fetch,
+        fetchImpl: (async () => new Response(fixture("channel_a"))) as typeof fetch,
       },
       minRequestGapMs: 2000,
       now: () => clock,
@@ -183,16 +181,16 @@ describe("TelegramWebFetcher", () => {
   });
 
   describe("paging", () => {
-    const channel = "zakat_podcast";
-    const html = fixture("zakat_podcast");
+    const channel = "channel_a";
+    const html = fixture("channel_a");
     const posts = parseTelegramPreview(html).posts;
 
     /** Make an older page from the fixture: shift ids and dates back by `days`. */
     function olderPage(days: number, olderBefore: number | null): string {
       let page = html
         .replace(
-          /data-post="zakat_podcast\/(\d+)"/g,
-          (_m, id) => `data-post="zakat_podcast/${Number(id) - 100 * days}"`,
+          /data-post="channel_a\/(\d+)"/g,
+          (_m, id) => `data-post="channel_a/${Number(id) - 100 * days}"`,
         )
         .replace(/datetime="([^"]+)"/g, (_m, d: string) => {
           const date = new Date(new Date(d).getTime() - days * 86_400_000);

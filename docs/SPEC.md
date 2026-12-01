@@ -61,7 +61,7 @@ The list below is a starting point. In Phase 0 each entry is checked to see whet
 | Patient and medical organizations | RSS / parsing | Cure HHT, relevant medical associations |
 | EU and governments | RSS / parsing + translation | European Commission (Digital, Research & Innovation, Education), CORDIS, AI Act news; Germany: BMBF, DAAD, Make it in Germany; UNESCO and OECD (education); Turkey: official migration and tax sites |
 | Publishers | RSS / new-release pages | O'Reilly, Manning, Pragmatic Bookshelf, popular-science publishers; new releases on my topics only |
-| Telegram channels | Public web preview `t.me/s/<channel>` (`telegram_web`, no account). Channels without a preview, and private channels: MTProto (`telegram_folder`) with a dedicated user account. The bot reads every broadcast channel of one chat folder. The folder title is in env. Read-only | itsallinenglish, zakat_podcast (preview works); dbibliothek, economistenglish (preview disabled: use the folder) |
+| Telegram channels | Public web preview `t.me/s/<channel>` (`telegram_web`, no account). Channels without a preview, and private channels: MTProto (`telegram_folder`) with a dedicated user account. The bot reads every broadcast channel of one chat folder. The folder title is in env. Read-only | The channel list is private and is not kept in this repository |
 | Science and tech magazines | RSS | Nature, Quanta, Scientific American, New Scientist, MIT Technology Review, Ars Technica, WIRED, IEEE Spectrum, The Verge, Space.com, NASA, Universe Today, The Conversation, EdSurge |
 | Aggregators (fallback) | API / RSS | Hacker News (score threshold), Techmeme, Google News RSS for key queries |
 | German and Turkish | RSS + translation | heise, t3n, Deutschlandfunk (science). Also reading material for German practice |
@@ -296,7 +296,7 @@ All resolved on 2026-11-26.
 - [x] Digest times → 07:30 and 20:30 Europe/Istanbul.
 - [x] HHT news → in the main digest (🧬 Medicine).
 - [x] LLM budget → $5 per month, cheapest models only.
-- [x] Telegram channels → itsallinenglish, dbibliothek, economistenglish, zakat_podcast.
+- [x] Telegram channels → a private list, kept outside this repository.
 - [x] How to read channels → public web preview `t.me/s/`, no account.
 - [x] Books → one-line notices of new releases, no summary.
 - [x] Extra sources → science and tech magazines listed in §3, added to `config/sources.yaml` (to be verified in #2).
