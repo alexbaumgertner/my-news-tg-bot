@@ -56,8 +56,11 @@ export async function connectGramJs(config: TelegramFolderConfig): Promise<Teleg
     },
     async getMessages(channel, options) {
       const messages = await client.getMessages(channel.peer as Api.TypeInputPeer, {
-        minId: options.minId,
         limit: options.limit,
+        // Oldest first: `offsetId` is exclusive, so this reads the ids right after `minId`.
+        ...(options.oldestFirst
+          ? { reverse: true, offsetId: options.minId }
+          : { minId: options.minId }),
       });
       return messages as unknown as MessageLike[];
     },

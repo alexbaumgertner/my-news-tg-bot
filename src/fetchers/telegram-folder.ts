@@ -68,10 +68,14 @@ export interface ChannelInfo {
 export interface TelegramSession {
   getDialogFilters(): Promise<DialogFilterLike[]>;
   resolveChannels(peers: PeerLike[]): Promise<ChannelInfo[]>;
-  /** Messages with an id above `minId`, newest first, at most `limit`. */
+  /**
+   * Messages with an id above `minId`, at most `limit`.
+   * `oldestFirst` false: the newest ones, newest first.
+   * `oldestFirst` true: the ones right after `minId`, oldest first.
+   */
   getMessages(
     channel: ChannelInfo,
-    options: { minId: number; limit: number },
+    options: { minId: number; limit: number; oldestFirst: boolean },
   ): Promise<MessageLike[]>;
   disconnect(): Promise<void>;
 }
@@ -228,7 +232,8 @@ export function firstExternalLink(message: MessageLike): string | null {
     let href: string | undefined;
     if (entity.className === "MessageEntityTextUrl") href = entity.url;
     else if (entity.className === "MessageEntityUrl") {
-      href = stripTrailingPunctuation(text.slice(entity.offset, entity.offset + entity.length));
+      // The entity bounds are exact. Do not trim them.
+      href = text.slice(entity.offset, entity.offset + entity.length);
     }
     if (href && isExternalUrl(href)) return href;
   }
@@ -339,6 +344,8 @@ export class TelegramFolderFetcher implements Fetcher {
           session.getMessages(channel, {
             minId: last ?? 0,
             limit: last === undefined ? FIRST_RUN_MAX_POSTS : RUN_MAX_POSTS,
+            // A known channel: read the backlog oldest first, so the cursor leaves no gap.
+            oldestFirst: last !== undefined,
           }),
         );
         const newest = messages.reduce((max, m) => Math.max(max, m.id), last ?? 0);

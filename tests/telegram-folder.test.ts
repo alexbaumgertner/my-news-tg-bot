@@ -148,6 +148,23 @@ describe("firstExternalLink", () => {
     expect(firstExternalLink(m)).toBe("https://example.org/a");
   });
 
+  it("keeps punctuation inside a MessageEntityUrl", () => {
+    const url = "https://en.wikipedia.org/wiki/Transformer_(deep_learning_architecture)";
+    const m = message(1, `Read ${url}`, {
+      entities: [{ className: "MessageEntityUrl", offset: 5, length: url.length }],
+    });
+    expect(firstExternalLink(m)).toBe(url);
+  });
+
+  it("trims trailing punctuation only in the text fallback", () => {
+    expect(firstExternalLink(message(1, "See https://example.org/x."))).toBe(
+      "https://example.org/x",
+    );
+    expect(firstExternalLink(message(2, "(see https://example.org/y)"))).toBe(
+      "https://example.org/y",
+    );
+  });
+
   it("falls back to the text and then to the link preview", () => {
     expect(firstExternalLink(message(1, "Read https://example.org/x, now"))).toBe(
       "https://example.org/x",
@@ -213,7 +230,11 @@ describe("TelegramFolderFetcher", () => {
       },
     });
     const { items } = await fetcher.fetch(source);
-    expect(getMessages).toHaveBeenCalledWith(publicChannel, { minId: 0, limit: 50 });
+    expect(getMessages).toHaveBeenCalledWith(publicChannel, {
+      minId: 0,
+      limit: 50,
+      oldestFirst: false,
+    });
     expect(items.map((i) => i.title)).toEqual(["Fresh post"]);
   });
 
@@ -224,12 +245,39 @@ describe("TelegramFolderFetcher", () => {
       messages: { [publicChannel.id]: [message(21, "New")] },
     });
     const result = await fetcher.fetch(source);
-    expect(getMessages).toHaveBeenCalledWith(publicChannel, { minId: 20, limit: 100 });
+    expect(getMessages).toHaveBeenCalledWith(publicChannel, {
+      minId: 20,
+      limit: 100,
+      oldestFirst: true,
+    });
     expect(saved).toHaveLength(0);
     await result.onStored!();
     expect(saved).toHaveLength(1);
     expect(saved[0]!.lastIds.get(publicChannel.id)).toBe(21);
     expect(saved[0]!.active).toEqual([publicChannel.id]);
+  });
+
+  it("reads a backlog over two runs with no gap and no duplicate", async () => {
+    const all = Array.from({ length: 150 }, (_, i) => message(101 + i, `Post ${101 + i}`));
+    const backend: TelegramSession["getMessages"] = async (_c, { minId, limit, oldestFirst }) => {
+      expect(oldestFirst).toBe(true);
+      return all.filter((m) => m.id > minId).slice(0, limit);
+    };
+    const read: number[] = [];
+    let state = 100;
+    for (let run = 0; run < 2; run++) {
+      const { fetcher, saved } = makeFetcher({
+        channels: [publicChannel],
+        state: { [publicChannel.id]: state },
+        getMessages: backend,
+      });
+      const result = await fetcher.fetch(source);
+      await result.onStored!();
+      read.push(...result.items.map((i) => Number(i.url.split("/").pop())));
+      state = saved[0]!.lastIds.get(publicChannel.id)!;
+    }
+    expect(read).toEqual(all.map((m) => m.id));
+    expect(state).toBe(250);
   });
 
   it("reads the folder again on each run, so a removed channel is dropped", async () => {
