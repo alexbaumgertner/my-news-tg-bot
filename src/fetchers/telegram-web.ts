@@ -1,9 +1,9 @@
 import { httpGet, type HttpOptions } from "./http.js";
+import { isExternalUrl, makeTitle } from "./telegram-common.js";
 import type { FetchResult, FetchSource, Fetcher, RawItem } from "./types.js";
 
 /** Minimum time between two requests to t.me. Default: 2000 ms. */
 const MIN_REQUEST_GAP_MS = 2000;
-const MAX_TITLE_LENGTH = 120;
 /** Maximum number of preview pages per fetch. A page has about 20 posts. */
 const DEFAULT_MAX_PAGES = 10;
 
@@ -49,19 +49,6 @@ function htmlToText(html: string): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/** True for an absolute http(s) URL that does not point to Telegram. */
-function isExternalUrl(raw: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
-  const host = url.hostname.toLowerCase();
-  return !(host === "t.me" || host.endsWith(".t.me") || host === "telegram.me");
 }
 
 function firstExternalUrl(html: string): string | null {
@@ -138,13 +125,6 @@ export function parseTelegramPreview(html: string): ParsedPreview {
   const older = OLDER_PAGE.exec(html)?.[1];
   const olderBefore = older ? Number(older) : null;
   return { posts, olderBefore, messageBlocks: blocks.length, malformedBlocks };
-}
-
-function makeTitle(text: string): string {
-  const line = text.split("\n").find((l) => l.length > 0) ?? "";
-  return line.length > MAX_TITLE_LENGTH
-    ? `${line.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
-    : line;
 }
 
 export interface TelegramWebOptions {

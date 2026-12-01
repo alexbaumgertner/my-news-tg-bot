@@ -68,6 +68,7 @@ export async function runCollector(options: CollectorOptions): Promise<SourceRep
         : null;
       const result = await fetcher.fetch(
         {
+          id: row.id,
           slug: row.slug,
           type: row.type,
           url: row.url,
@@ -110,6 +111,7 @@ export async function runCollector(options: CollectorOptions): Promise<SourceRep
           .returning({ id: items.id });
         report.inserted = inserted.length;
       }
+      await result.onStored?.();
       await db
         .update(sources)
         .set({

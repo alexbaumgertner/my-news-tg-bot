@@ -85,6 +85,13 @@
       "when": 1795821919348,
       "tag": "0011_feedback_votes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796122353608,
+      "tag": "0012_telegram_channel_state",
+      "breakpoints": true
     }
   ]
 }
