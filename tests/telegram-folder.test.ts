@@ -284,11 +284,11 @@ describe("TelegramFolderFetcher", () => {
 
   it("gives the same canonical URL as telegram_web for a public channel post", async () => {
     const { fetcher } = makeFetcher({
-      channels: [{ ...publicChannel, username: "zakat_podcast" }],
+      channels: [{ ...publicChannel, username: "channel_a" }],
       messages: { [publicChannel.id]: [message(5245, "Курорт Моркам")] },
     });
     const { items } = await fetcher.fetch(source);
-    const html = `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div data-post="zakat_podcast/5245"></div><a class="tgme_widget_message_date" href="x"><time datetime="2026-11-11T14:25:46+00:00"></time></a><div class="tgme_widget_message_text js-message_text">Курорт Моркам</div></div>`;
+    const html = `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div data-post="channel_a/5245"></div><a class="tgme_widget_message_date" href="x"><time datetime="2026-11-11T14:25:46+00:00"></time></a><div class="tgme_widget_message_text js-message_text">Курорт Моркам</div></div>`;
     const web = parseTelegramPreview(html).posts[0]!;
     expect(canonicalizeUrl(items[0]!.url)).toBe(canonicalizeUrl(web.permalink));
   });
