@@ -6,6 +6,7 @@ import type { DigestResult } from "../digest/run.js";
 import { parseFeedback } from "../feedback/callback.js";
 import { createDbFeedbackStore, type FeedbackStore } from "../feedback/store.js";
 import { DEFAULT_FEEDBACK_CONFIG, type FeedbackConfig } from "../feedback/rules.js";
+import { formatDigestHeader, formatInfo, getLastDigest, getSourceStatus } from "./info.js";
 import { parseLanguage, parseSchedule } from "./parse.js";
 import { getSettings, updateSettings } from "./settings.js";
 
@@ -14,7 +15,12 @@ export const COMMANDS: BotCommand[] = [
   { command: "digest", description: "Build a digest now" },
   { command: "lang", description: "Set output language: ru or en" },
   { command: "schedule", description: "Show or set digest times" },
+  { command: "info", description: "Bot version and source status" },
+  { command: "last", description: "Show the last digest" },
 ];
+
+/** The Bot API accepts at most 100 message ids in one `copyMessages` call. */
+const COPY_CHUNK = 100;
 
 export interface BotDeps {
   token: string;
@@ -26,6 +32,9 @@ export interface BotDeps {
   feedbackStore?: FeedbackStore;
   /** Build and send a digest to a chat now. Throws `LockBusyError` when a run holds the lock. */
   buildDigest?: (userId: number, chatId: number) => Promise<DigestResult | void>;
+  /** Version string for /info. Resolve it once at startup. */
+  version?: string;
+  now?: () => Date;
 }
 
 export function createBot(deps: BotDeps): Bot {
@@ -41,8 +50,41 @@ export function createBot(deps: BotDeps): Bot {
   bot.command("start", async (ctx) => {
     await updateSettings(db, ownerId, { chatId: ctx.chat.id });
     await ctx.reply(
-      "Ready. Commands: /digest, /lang ru|en, /schedule. Use /schedule morning 07:30 to set a time.",
+      "Ready. Commands: /digest, /lang ru|en, /schedule, /info, /last. Use /schedule morning 07:30 to set a time.",
     );
+  });
+
+  bot.command("info", async (ctx) => {
+    const settings = await getSettings(db, ownerId);
+    const status = await getSourceStatus(db, ownerId);
+    const now = (deps.now ?? (() => new Date()))();
+    await ctx.reply(formatInfo(deps.version ?? "unknown", status, settings.timezone, now));
+  });
+
+  bot.command("last", async (ctx) => {
+    const digest = await getLastDigest(db, ownerId);
+    if (!digest) {
+      await ctx.reply("No digest yet.");
+      return;
+    }
+    const settings = await getSettings(db, ownerId);
+    const header = formatDigestHeader(digest, settings.timezone);
+    // The digest went to the bound chat. Fall back to this chat.
+    const fromChatId = settings.chatId ?? ctx.chat.id;
+    try {
+      if (digest.messageIds.length === 0) throw new Error("no stored message ids");
+      await ctx.reply(header);
+      for (let i = 0; i < digest.messageIds.length; i += COPY_CHUNK) {
+        await ctx.api.copyMessages(
+          ctx.chat.id,
+          fromChatId,
+          digest.messageIds.slice(i, i + COPY_CHUNK),
+        );
+      }
+    } catch (error) {
+      console.error("last digest copy failed", error);
+      await ctx.reply(`${header}\nThe messages are not available. They may be deleted or too old.`);
+    }
   });
 
   bot.command("digest", async (ctx) => {
