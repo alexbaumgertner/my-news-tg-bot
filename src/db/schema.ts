@@ -370,3 +370,20 @@ export const llmBatches = pgTable(
     check("llm_batches_status_ck", sql`${t.status} in ('pending', 'ended')`),
   ],
 );
+
+/** Last stored message id per Telegram channel of a `telegram_folder` source. Holds no channel titles. */
+export const telegramChannelState = pgTable(
+  "telegram_channel_state",
+  {
+    id: id(),
+    userId: userId(),
+    sourceId: bigint("source_id", { mode: "number" })
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    /** Telegram channel id without the -100 prefix. */
+    channelId: bigint("channel_id", { mode: "number" }).notNull(),
+    lastMessageId: bigint("last_message_id", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("telegram_channel_state_source_channel_uq").on(t.sourceId, t.channelId)],
+);
