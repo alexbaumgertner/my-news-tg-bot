@@ -409,6 +409,7 @@ describe("runDigest", () => {
     expect(result).toMatchObject({ status: "sent", stories: 2, degraded: true });
     const html = sender.sent[0]!.html;
     expect(html).toContain("Degraded digest: the language model is unavailable or over budget");
+    expect(html).toContain("No summaries: headlines, excerpts and links only.");
     expect(html).not.toContain("No scored stories yet");
     expect(html).toContain('<a href="https://example.com/1">Story 1</a>');
     expect(html).not.toContain("Why it matters");

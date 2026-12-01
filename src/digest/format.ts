@@ -88,9 +88,9 @@ const LABELS: Record<DigestLanguage, Labels> = {
     count: (n) => `${n} ${n === 1 ? "item" : "items"}`,
     filtered: (i, s) => `Filtered out: ${i} items from ${s} sources.`,
     degraded:
-      "⚠️ Degraded digest: the language model is unavailable or over budget today. Headlines and links only, with no summaries.",
+      "⚠️ Degraded digest: the language model is unavailable or over budget today. No summaries: headlines, excerpts and links only.",
     unscored:
-      "⚠️ No scored stories yet. Scoring may still be running. Headlines and links only, with no summaries.",
+      "⚠️ No scored stories yet. Scoring may still be running. No summaries: headlines, excerpts and links only.",
     locale: "en-GB",
   },
   ru: {
@@ -102,9 +102,9 @@ const LABELS: Record<DigestLanguage, Labels> = {
     count: (n) => ruNews(n),
     filtered: (i, s) => `Отфильтровано: ${i} материалов из ${s} источников.`,
     degraded:
-      "⚠️ Упрощённый дайджест: языковая модель сегодня недоступна или бюджет исчерпан. Только заголовки и ссылки, без пересказов.",
+      "⚠️ Упрощённый дайджест: языковая модель сегодня недоступна или бюджет исчерпан. Без пересказов: только заголовки, отрывки и ссылки.",
     unscored:
-      "⚠️ Оценённых новостей пока нет, оценка может ещё идти. Только заголовки и ссылки, без пересказов.",
+      "⚠️ Оценённых новостей пока нет, оценка может ещё идти. Без пересказов: только заголовки, отрывки и ссылки.",
     locale: "ru-RU",
   },
 };
