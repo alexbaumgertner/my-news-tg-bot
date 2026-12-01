@@ -169,9 +169,10 @@ function excerptBlock(
   options: ExcerptOptions | undefined,
   restLength: number,
   limit: number,
+  title: string,
 ): string | null {
   if (!options) return null;
-  let excerpt = buildExcerpt(text ?? null, options);
+  let excerpt = buildExcerpt(text ?? null, options, title);
   const tags = "<blockquote expandable></blockquote>\n".length;
   while (excerpt && escapeHtml(excerpt).length + tags + restLength > limit - HEADER_RESERVE) {
     // Escaping can make the text longer than the setting. Cut 20% until it fits.
@@ -203,7 +204,7 @@ function formatItem(
   ];
   const after = `🔗 <a href="${escapeAttr(url)}">${escapeHtml(item.sourceName)}</a> · ${escapeHtml(item.sourceLanguage.toUpperCase())}`;
   const restLength = before.join("\n").length + after.length + 2;
-  const quote = excerptBlock(item.text, excerpt, restLength, limit);
+  const quote = excerptBlock(item.text, excerpt, restLength, limit, item.title);
   return [...before, ...(quote ? [quote] : []), after].join("\n");
 }
 
@@ -424,7 +425,7 @@ export function formatDegradedDigest(input: DegradedDigestInput): FormattedDegra
       // The title comes from a remote source. Cap its length so that a message stays small.
       const title = story.title.slice(0, MAX_DEGRADED_TITLE_CHARS);
       const line = `${number}. <a href="${escapeAttr(url)}">${escapeHtml(title)}</a> · ${escapeHtml(story.sourceName)}`;
-      const quote = excerptBlock(story.text, input.excerpt, line.length + 1, limit);
+      const quote = excerptBlock(story.text, input.excerpt, line.length + 1, limit, story.title);
       texts.push({ text: quote ? `${line}\n${quote}` : line, position: number });
     }
     blocks.push(...packTopic(header, texts, limit));
