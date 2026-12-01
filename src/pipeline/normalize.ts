@@ -38,6 +38,8 @@ const DEFAULT_MAX_PAGE_BYTES = 2_000_000;
 const MIN_LANGUAGE_CHARS = 20;
 const MAX_REDIRECTS = 5;
 const MAX_HTML_INPUT_CHARS = 200_000;
+/** A block tag in feed HTML. It starts a new paragraph in the text. */
+const BLOCK_TAG = /^<\/?(?:p|div|li|h[1-6]|blockquote|tr|br|section|article)(?:[\s/>]|$)/i;
 
 /** Map ISO 639-3 codes from franc to ISO 639-1 codes. Other languages map to "und" (unknown). */
 const ISO3_TO_ISO1: Record<string, string> = {
@@ -88,9 +90,11 @@ export function cleanText(input: string, maxChars: number): string {
   const bounded =
     input.length > MAX_HTML_INPUT_CHARS ? input.slice(0, MAX_HTML_INPUT_CHARS) : input;
   if (!/[<&]/.test(bounded)) return normalizeWhitespace(bounded, maxChars);
-  // Put a space around each tag so that adjacent blocks do not join into one word.
-  // [^<>]* stops at the next "<", so the scan stays linear.
-  const spaced = bounded.replace(/<\/?[a-z!][^<>]*>/gi, " $& ");
+  // Put a newline around each block tag and a space around each other tag, so that adjacent
+  // blocks do not join into one word. [^<>]* stops at the next "<", so the scan stays linear.
+  const spaced = bounded.replace(/<\/?[a-z!][^<>]*>/gi, (tag) =>
+    BLOCK_TAG.test(tag) ? `\n${tag}\n` : ` ${tag} `,
+  );
   const { document } = parseHTML(`<!doctype html><html><body>${spaced}</body></html>`);
   for (const node of Array.from(
     document.querySelectorAll("script, style") as Iterable<{ remove(): void }>,

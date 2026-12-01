@@ -5,6 +5,8 @@ import {
   detectLanguage,
   extractMainText,
 } from "../src/pipeline/normalize.js";
+import { contentHash } from "../src/fetchers/normalize.js";
+import { toParagraphs } from "../src/digest/excerpt.js";
 import { RobotsCache, isPathAllowed, parseRobots } from "../src/pipeline/robots.js";
 import type { RawItem } from "../src/fetchers/types.js";
 
@@ -62,6 +64,41 @@ describe("helpers", () => {
       "Hello world",
     );
     expect(cleanText("a".repeat(50), 10)).toHaveLength(10);
+  });
+
+  it("keeps paragraph breaks in feed HTML", () => {
+    expect(cleanText("<p>One  two</p><p>Three</p><div>Four</div>", 100)).toBe(
+      "One two\nThree\nFour",
+    );
+    expect(cleanText("<ul><li>A</li><li>B</li></ul><h2>Head</h2>Body", 100)).toBe(
+      "A\nB\nHead\nBody",
+    );
+    expect(cleanText("Line one<br>Line two<br/>Line three", 100)).toBe(
+      "Line one\nLine two\nLine three",
+    );
+  });
+
+  it("does not break a paragraph at inline tags", () => {
+    expect(cleanText('<p>Some <b>bold</b> and <a href="https://x.test">a link</a>.</p>', 100)).toBe(
+      "Some bold and a link .",
+    );
+    expect(cleanText("a <span>b</span> <em>c</em>", 100)).not.toContain("\n");
+  });
+
+  it("gives several excerpt paragraphs for a feed item with several <p>", async () => {
+    const n = new Normalizer({ userAgent, fetchImpl: makeFetch({}), snippetMaxChars: 1 });
+    const html = "<p>First paragraph text.</p><p>Second paragraph text.</p><p>Third one.</p>";
+    const [item] = await n.normalizeAll([raw({ text: html, textFormat: "html" })]);
+    expect(toParagraphs(item!.text!)).toEqual([
+      "First paragraph text.",
+      "Second paragraph text.",
+      "Third one.",
+    ]);
+    expect(item!.title).toBe("Big news");
+  });
+
+  it("keeps the content hash when only newlines change", () => {
+    expect(contentHash("T", "One\nTwo\nThree")).toBe(contentHash("T", "One Two Three"));
   });
 
   it("decodes HTML entities in html text without tags", () => {
