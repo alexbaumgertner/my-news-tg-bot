@@ -14,8 +14,7 @@
 #   initial_lookback_days  optional. Days to look back on the first run of a pubmed source (default 90).
 #   notes         anything an agent or I should know
 #
-# These 18 sources were provided by me and checked on 2026-11-26 in a browser.
-# 16 work; 2 Telegram channels have the web preview disabled (active: false).
+# These sources were provided by me and checked on 2026-11-26 in a browser.
 # Issue #2 added the remaining sources from SPEC §3 (section "Added in issue #2").
 # All of them were fetched once on 2026-11-26 with curl. `verified: true` means HTTP 200 and a valid feed or JSON.
 # Topic ids not yet defined in config/profile.yaml (issue #1): life_relocation, indie_product, sport. Align them with the profile.
@@ -191,90 +190,9 @@ sources:
     verified: true
     notes: Core source for the easy-deep-learning portal (EdTech, AI in education).
 
-  # --- Telegram channels (public web preview, no account needed) ---
-  - id: tg-itsallinenglish
-    name: "Telegram: itsallinenglish"
-    type: telegram_web
-    url: https://t.me/s/itsallinenglish
-    language: en
-    topics: [books, english_learning]
-    trust: 3
-    poll_interval: 3h
-    active: true
-    verified: true
-    notes: "Verified 2026-11-26: web preview works (~89K subscribers). Posts announce new issues of magazines and newspapers and new books, often as file uploads. Use posts only as a signal of new releases: link to the publisher, never to the files."
-
-  - id: tg-dbibliothek
-    name: "Telegram: dbibliothek"
-    type: telegram_web
-    url: https://t.me/s/dbibliothek
-    language: de
-    topics: [books]
-    trust: 3
-    poll_interval: 6h
-    active: false
-    verified: false
-    notes: "Checked 2026-11-26: channel exists (Deutsche Bibliothek, ~15.5K subscribers), but the web preview t.me/s/ is disabled. Needs MTProto (v1). Use posts only as a signal of new books: link to the publisher, never to files."
-
-  - id: tg-economistenglish
-    name: "Telegram: economistenglish"
-    type: telegram_web
-    url: https://t.me/s/economistenglish
-    language: en
-    topics: [economy, english_learning]
-    trust: 3
-    poll_interval: 3h
-    active: false
-    verified: false
-    notes: "Checked 2026-11-26: channel exists (~33K subscribers). Rechecked 2026-12-01: the web preview t.me/s/ is still disabled. The source stays inactive. MTProto is deferred to the backlog. Posts re-share The Economist issues; link to economist.com, never to files. Alternative: an official Economist RSS feed."
-
-  - id: tg-zakat-podcast
-    name: "Telegram: zakat_podcast"
-    type: telegram_web
-    url: https://t.me/s/zakat_podcast
-    language: ru
-    topics: [history]
-    trust: 3
-    poll_interval: 6h
-    active: true
-    verified: true
-    notes: "Verified 2026-11-26: web preview works. \"Zakat Imperii\" (Andrei Aksyonov): history of the Russian Empire, podcast and posts (~31K subscribers). Not current news. Add a low-weight `history` topic to the profile (#1)."
-
-  - id: tg-blognot
-    name: "Telegram: blognot"
-    type: telegram_web
-    url: https://t.me/s/blognot
-    language: ru
-    topics: [agentic_ai]
-    trust: 3
-    poll_interval: 3h
-    active: true
-    verified: true
-    notes: "Verified 2026-12-01: web preview works. Channel title: БлоGнот (~13.5K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
-
-  - id: tg-nackepelo
-    name: "Telegram: Nackepelo"
-    type: telegram_web
-    url: https://t.me/s/Nackepelo
-    language: ru
-    topics: [economy, history]
-    trust: 2
-    poll_interval: 3h
-    active: true
-    verified: true
-    notes: "Verified 2026-12-01: web preview works. Channel title: Накипело. Майкл Наки (~215K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
-
-  - id: tg-tobeor
-    name: "Telegram: ToBeOr_Official"
-    type: telegram_web
-    url: https://t.me/s/ToBeOr_Official
-    language: ru
-    topics: [economy, history]
-    trust: 2
-    poll_interval: 3h
-    active: true
-    verified: true
-    notes: "Verified 2026-12-01: web preview works. Channel title: Быть Или (~304K subscribers). Opinion and commentary posts, often with links. Link to the post, never copy media."
+  # --- Telegram channels ---
+  # Telegram channels are not listed in this public file. The owner's channel list lives in a
+  # Telegram chat folder and is read by the `telegram_folder` source (issue #80).
 
   # ===== Added in issue #2 =====
 
