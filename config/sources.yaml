@@ -3,7 +3,7 @@
 # Fields:
 #   id            unique slug
 #   name          human-readable name
-#   type          rss | arxiv | pubmed | clinicaltrials | hn | telegram_web (public t.me/s/ preview) | html
+#   type          rss | arxiv | pubmed | clinicaltrials | hn | telegram_web (public t.me/s/ preview) | telegram_folder (MTProto, one chat folder) | html
 #   url           feed or endpoint URL
 #   language      ISO 639-1 code of the content
 #   topics        topic ids from config/profile.yaml
@@ -715,3 +715,16 @@ sources:
     active: false
     verified: false
     notes: "Checked 2026-11-26: the feed endpoint needs a numeric item_type parameter (HTTP 400). Find the correct value in v1. Do not guess."
+
+  # --- Telegram chat folder (MTProto user session) ---
+  - id: tg-folder
+    name: "Telegram: chat folder"
+    type: telegram_folder
+    # Placeholder. The real folder title is in TELEGRAM_FOLDER_TITLE (env), not in this repository.
+    url: "telegram-folder:news"
+    language: ru
+    topics: []
+    trust: 3
+    poll_interval: 2h
+    active: false
+    notes: "Reads every channel of one chat folder with a dedicated Telegram account. Set TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION and TELEGRAM_FOLDER_TITLE (docs/DEPLOY.md), then set active: true."
