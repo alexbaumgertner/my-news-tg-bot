@@ -65,13 +65,28 @@ describe("systemd units", () => {
     expect(get(read("newsbot-digest@.service"), "ExecStart")).toContain("dist/digest.js --slot %i");
   });
 
+  it("sends the weather message at 07:00 without the pipeline lock", () => {
+    const t = read("newsbot-weather.timer");
+    expect(get(t, "OnCalendar")).toBe("*-*-* 07:00:00 Europe/Istanbul");
+    expect(get(t, "Persistent")).toBe("true");
+    expect(get(t, "RandomizedDelaySec")).toBe("0");
+    expect(get(t, "WantedBy")).toBe("timers.target");
+    const u = read("newsbot-weather.service");
+    expect(get(u, "Type")).toBe("oneshot");
+    expect(get(u, "Restart")).toBe("no");
+    expect(get(u, "EnvironmentFile")).toBe("/etc/my-news-tg-bot.env");
+    expect(get(u, "ExecStart")).toBe("/usr/bin/node dist/weather.js");
+  });
+
   it("has a valid pipeline script", () => {
     const r = spawnSync("bash", ["-n", join(DIR, "run-pipeline.sh")]);
     expect(r.status).toBe(0);
   });
 
   it.skipIf(!hasSystemd)("accepts every OnCalendar value", () => {
-    for (const f of readdirSync(DIR).filter((n) => n.endsWith(".timer") && n.includes("digest"))) {
+    for (const f of readdirSync(DIR).filter(
+      (n) => n.endsWith(".timer") && (n.includes("digest") || n.includes("weather")),
+    )) {
       const spec = get(read(f), "OnCalendar") as string;
       const r = spawnSync("systemd-analyze", ["calendar", spec]);
       expect(r.status, `${f}: ${r.stderr}`).toBe(0);

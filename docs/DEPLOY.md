@@ -156,6 +156,7 @@ cd /opt/my-news-tg-bot
 sudo cp deploy/my-news-tg-bot.service \
   deploy/newsbot-pipeline.service deploy/newsbot-pipeline.timer \
   deploy/newsbot-digest@.service deploy/newsbot-digest-morning.timer deploy/newsbot-digest-evening.timer \
+  deploy/newsbot-weather.service deploy/newsbot-weather.timer \
   deploy/newsbot-autodeploy.service deploy/newsbot-autodeploy.timer \
   /etc/systemd/system/
 sudo cp deploy/deploy.sh /usr/local/bin/newsbot-deploy
@@ -190,6 +191,7 @@ Then enable the timers. Enable `newsbot-autodeploy.timer` last, so it does not s
 ```bash
 sudo -u newsbot sh -c 'echo v0.1.0 > /var/lib/newsbot/last-tag'
 sudo systemctl enable --now newsbot-pipeline.timer newsbot-digest-morning.timer newsbot-digest-evening.timer
+sudo systemctl enable --now newsbot-weather.timer   # after you set WEATHER_LAT and WEATHER_LON
 sudo systemctl enable --now newsbot-autodeploy.timer
 ```
 
