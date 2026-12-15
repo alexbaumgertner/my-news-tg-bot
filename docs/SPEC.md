@@ -61,13 +61,14 @@ The list below is a starting point. In Phase 0 each entry is checked to see whet
 | Patient and medical organizations | RSS / parsing | Cure HHT, relevant medical associations |
 | EU and governments | RSS / parsing + translation | European Commission (Digital, Research & Innovation, Education), CORDIS, AI Act news; Germany: BMBF, DAAD, Make it in Germany; UNESCO and OECD (education); Turkey: official migration and tax sites |
 | Publishers | RSS / new-release pages | O'Reilly, Manning, Pragmatic Bookshelf, popular-science publishers; new releases on my topics only |
-| Telegram channels | Public web preview `t.me/s/<channel>` (decided); no account, so no risk for my personal account. Channels with the preview disabled need MTProto (v1) | The channel list is private and is not kept in this repository |
+| Telegram channels | Public web preview `t.me/s/<channel>` (`telegram_web`, no account). Channels without a preview, and private channels: MTProto (`telegram_folder`) with a dedicated user account. The bot reads every broadcast channel of one chat folder. The folder title is in env. Read-only | The channel list is private and is not kept in this repository |
 | Science and tech magazines | RSS | Nature, Quanta, Scientific American, New Scientist, MIT Technology Review, Ars Technica, WIRED, IEEE Spectrum, The Verge, Space.com, NASA, Universe Today, The Conversation, EdSurge |
 | Aggregators (fallback) | API / RSS | Hacker News (score threshold), Techmeme, Google News RSS for key queries |
 | German and Turkish | RSS + translation | heise, t3n, Deutschlandfunk (science). Also reading material for German practice |
 
 **Rules**
 
+- The `telegram_folder` source reads one chat folder with a dedicated Telegram account (GramJS, MTProto). The session gives full access to the account, so the account holds only the channels. The reader never joins, sends, reacts or marks posts as read. It resolves the folder on each run, so a channel added to or removed from the folder takes effect in the next run with no deploy. The last post id per channel is in `telegram_channel_state`. A public channel that is both in the folder and a `telegram_web` source gives the same permalink, so exact URL dedup keeps one item. Channel titles are only in item metadata. The repository, logs and tests hold no channel name, folder title, phone number, `api_id`, `api_hash` or session.
 - Some Telegram channels re-share paid magazines, newspapers and books as files. The bot uses such posts only as a signal that a new issue or book exists. The bot links to the publisher's page, never to the file.
 - If more than 90% of a source's items are rejected for 2 weeks in a row, the bot proposes disabling it.
 - Scraping respects `robots.txt` and site terms. Full texts are never forwarded to Telegram: only my own short summary and a link.

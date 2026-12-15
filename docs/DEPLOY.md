@@ -122,6 +122,7 @@ The code reads these variables (`src/config.ts`). An empty value counts as unset
 | `HTTP_USER_AGENT` | `my-news-tg-bot/0.1` |
 | `NCBI_API_KEY` | none. Raises the PubMed rate limit. |
 | `HN_MIN_SCORE` | `100` |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, `TELEGRAM_FOLDER_TITLE` | none. All four are needed for the `tg-folder` source (step 3a). Without them, the source is skipped with one warning. |
 | `CONFIG_DIR` | `./config` (relative to `/opt/my-news-tg-bot`) |
 
 Minimal file:
@@ -135,6 +136,28 @@ EMBEDDINGS_API_KEY=<key>
 ```
 
 A wrong value stops the process at start. The error lists each bad variable.
+
+### 3a. Telegram chat folder (optional)
+
+The `tg-folder` source reads every channel of one chat folder. Use a dedicated Telegram account that has only these channels. The session gives full access to the account.
+
+1. Create an app at <https://my.telegram.org> (API development tools). Note `api_id` and `api_hash`.
+2. In the dedicated account, make a chat folder. Add the channels. Note the exact folder title.
+3. On your own machine (not on the host), run `pnpm tg:login`. Enter `api_id`, `api_hash`, the phone number, the code and the 2FA password if any. The script prints the session string. It writes no file.
+4. Add the four values to `/etc/my-news-tg-bot.env`:
+
+   ```ini
+   TELEGRAM_API_ID=<api_id>
+   TELEGRAM_API_HASH=<api_hash>
+   TELEGRAM_SESSION=<session string>
+   TELEGRAM_FOLDER_TITLE=<folder title>
+   ```
+
+5. Make the file private: `sudo chown newsbot:newsbot /etc/my-news-tg-bot.env && sudo chmod 600 /etc/my-news-tg-bot.env`. Systemd reads it as root. `deploy.sh` runs as `newsbot` and sources it for migrations, so `newsbot` must own it.
+6. Set `active: true` for `tg-folder` in `config/sources.yaml`. Release a tag (step 10).
+7. Check the log: `journalctl -u newsbot-pipeline -n 100 | grep -i telegram`. Look for `Telegram folder read` with the number of channels and items. `Source failed` with `not found` means the folder title is wrong. `FLOOD_WAIT` means Telegram asked for a wait: the next run tries again.
+
+Add or remove a channel in the folder in Telegram. The next run picks up the change. No deploy is needed. To revoke access, end the session in Telegram: Settings, Devices.
 
 ## 4. Interest profile
 

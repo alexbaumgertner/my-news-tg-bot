@@ -16,6 +16,8 @@ export interface RawItem {
 
 /** The part of a `sources` row that a fetcher needs. */
 export interface FetchSource {
+  /** Row id in `sources`. Fetchers that keep state per source use it. */
+  id?: number;
   slug: string;
   type: string;
   url: string;
@@ -36,6 +38,11 @@ export interface FetchResult {
   /** Validators to store for the next conditional request. */
   etag: string | null;
   lastModified: string | null;
+  /**
+   * Optional. The collector calls it after it stored `items`, and before it marks the source
+   * as successful. A fetcher with its own state saves the state here, so a failed insert loses nothing.
+   */
+  onStored?: () => Promise<void>;
 }
 
 export interface Fetcher {

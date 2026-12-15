@@ -5,6 +5,12 @@ import { ArxivFetcher } from "./fetchers/arxiv.js";
 import { HnFetcher } from "./fetchers/hn.js";
 import { PubmedFetcher } from "./fetchers/pubmed.js";
 import { RssFetcher } from "./fetchers/rss.js";
+import {
+  DbChannelStateStore,
+  TelegramFolderFetcher,
+  readTelegramFolderConfig,
+} from "./fetchers/telegram-folder.js";
+import { connectGramJs } from "./fetchers/telegram-gramjs.js";
 import { TelegramWebFetcher } from "./fetchers/telegram-web.js";
 import { createLogger } from "./logger.js";
 import { Normalizer } from "./pipeline/normalize.js";
@@ -16,6 +22,7 @@ async function main(): Promise<number> {
   const logger = createLogger({ nodeEnv: env.NODE_ENV, level: env.LOG_LEVEL });
   const http = { userAgent: env.HTTP_USER_AGENT };
   const { db, client } = createDb(env.DATABASE_URL, { max: 2 });
+  const folder = readTelegramFolderConfig(env);
   try {
     const result = await collect({
       db,
@@ -27,6 +34,13 @@ async function main(): Promise<number> {
         hn: new HnFetcher({ http, minScore: env.HN_MIN_SCORE }),
         pubmed: new PubmedFetcher({ http, apiKey: env.NCBI_API_KEY }),
         telegram_web: new TelegramWebFetcher({ http }),
+        telegram_folder: new TelegramFolderFetcher({
+          config: "config" in folder ? folder.config : null,
+          missing: "missing" in folder ? folder.missing : [],
+          connect: connectGramJs,
+          store: new DbChannelStateStore(db, env.TELEGRAM_OWNER_ID),
+          logger,
+        }),
       },
       normalizer: new Normalizer({ userAgent: env.HTTP_USER_AGENT }),
       logger,

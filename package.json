@@ -19,6 +19,7 @@
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
+    "tg:login": "tsx scripts/tg-login.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "golden:export": "tsx scripts/golden-export.ts",
@@ -38,6 +39,7 @@
     "pino": "^10.4.0",
     "postgres": "^4.1.1",
     "rss-parser": "^3.13.0",
+    "telegram": "2.26.22",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
