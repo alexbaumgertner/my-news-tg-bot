@@ -87,12 +87,13 @@ describe("helpers", () => {
 
   it("gives several excerpt paragraphs for a feed item with several <p>", async () => {
     const n = new Normalizer({ userAgent, fetchImpl: makeFetch({}), snippetMaxChars: 1 });
-    const html = "<p>First paragraph text.</p><p>Second paragraph text.</p><p>Third one.</p>";
+    const html =
+      "<p>First paragraph text that is long enough to pass the excerpt length filter.</p><p>Second paragraph text that is long enough to pass the excerpt length filter.</p><p>Third paragraph text that is long enough to pass the excerpt length filter.</p>";
     const [item] = await n.normalizeAll([raw({ text: html, textFormat: "html" })]);
     expect(toParagraphs(item!.text!)).toEqual([
-      "First paragraph text.",
-      "Second paragraph text.",
-      "Third one.",
+      "First paragraph text that is long enough to pass the excerpt length filter.",
+      "Second paragraph text that is long enough to pass the excerpt length filter.",
+      "Third paragraph text that is long enough to pass the excerpt length filter.",
     ]);
     expect(item!.title).toBe("Big news");
   });
