@@ -138,6 +138,10 @@ pnpm digest --slot morning
 
 The command prints one summary line: `Digest morning: sent, 6 stories, 1 messages`.
 
+## Digest feed (RSS)
+
+The bot process serves the stories of the latest digests as RSS at `http://127.0.0.1:8790/digest.xml`. Only programs on the same host can read the feed, for example a home dashboard. Set `RSS_PORT` to change the port. Set it to `0` to turn the feed off.
+
 ## Schedule
 
 Systemd runs everything on `home-ubuntu`. The units are in `deploy/`.
