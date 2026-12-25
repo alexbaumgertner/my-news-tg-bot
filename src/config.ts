@@ -72,6 +72,8 @@ const envSchema = z.object({
   TELEGRAM_API_HASH: z.string().min(1).optional(),
   TELEGRAM_SESSION: z.string().min(1).optional(),
   TELEGRAM_FOLDER_TITLE: z.string().min(1).optional(),
+  // Digest feed (RSS) on 127.0.0.1. 0 turns it off.
+  RSS_PORT: z.coerce.number().int().min(0).max(65_535).default(8790),
   CONFIG_DIR: z.string().min(1).default("./config"),
 });
 
