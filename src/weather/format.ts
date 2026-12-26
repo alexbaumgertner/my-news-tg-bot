@@ -1,5 +1,5 @@
 import { escapeHtml } from "../digest/format.js";
-import type { DayForecast, HourWindow, WindSummary } from "./analyze.js";
+import type { DayForecast, HourForecast, HourWindow, WindSummary } from "./analyze.js";
 import { MODEL_LABELS } from "./parse.js";
 
 export const UNAVAILABLE_MESSAGE = "Прогноз погоды недоступен";
@@ -67,18 +67,72 @@ function formatDay(label: string, day: DayForecast): string[] {
   return lines;
 }
 
-/** Build the Telegram HTML message for today and tomorrow. */
+/** "0,1–2,8": one decimal below 10 mm, none above. */
+function formatMm({ min, max }: { min: number; max: number }): string {
+  const one = (mm: number): string =>
+    mm >= 9.95 ? String(Math.round(mm)) : mm.toFixed(1).replace(".", ",").replace(",0", "");
+  return one(min) === one(max) ? one(min) : `${one(min)}–${one(max)}`;
+}
+
+const LEGEND = "✅ можно бежать · ▫️ сухо, но ветер · 🌦 дождь не у всех моделей · 🌧 у всех";
+
+function hourIcon(hour: HourForecast, modelCount: number): string {
+  if (hour.good) return "✅";
+  if (hour.rainModelCount === 0) return "▫️";
+  return hour.rainModelCount === modelCount ? "🌧" : "🌦";
+}
+
+/** One line for each hour with rain. Dry hours in a row with the same icon share one line. */
+export function formatHours(day: DayForecast): string[] {
+  const groups: { icon: string; hours: HourForecast[] }[] = [];
+  for (const hour of day.hours) {
+    const icon = hourIcon(hour, day.modelCount);
+    const last = groups[groups.length - 1];
+    if (last?.icon === icon && hour.rainModelCount === 0) last.hours.push(hour);
+    else groups.push({ icon, hours: [hour] });
+  }
+  return groups.map(({ icon, hours }) => {
+    const start = hours[0]!.hour;
+    const time = hours.length === 1 ? pad(start) : `${pad(start)}–${pad(start + hours.length)}`;
+    const winds = hours.flatMap((h) => h.windMax ?? []);
+    const gusts = hours.flatMap((h) => h.gustMax ?? []);
+    const parts = [
+      hours[0]!.rainModelCount === 0 ? "сухо" : `${formatMm(hours[0]!.rainMm)} мм`,
+      ...(winds.length > 0 ? [`ветер ${Math.round(Math.max(...winds))}`] : []),
+      ...(gusts.length > 0 ? [`порывы ${Math.round(Math.max(...gusts))}`] : []),
+    ];
+    return `${time} ${icon} ${parts.join(", ")}`;
+  });
+}
+
+function formatRun(day: DayForecast): string {
+  if (day.runWindows.length > 0) return formatWindows(day.runWindows);
+  return day.chanceWindows.length > 0 ? `нет, шанс ${formatWindows(day.chanceWindows)}` : "нет";
+}
+
+/**
+ * Build the Telegram HTML message for today and tomorrow: a summary, then the hours.
+ * The hours of tomorrow are in a collapsed quote.
+ */
 export function formatWeatherMessage(
   locationName: string,
   today: DayForecast,
   tomorrow: DayForecast,
 ): string {
-  const run = (day: DayForecast): string =>
-    day.runWindows.length > 0 ? formatWindows(day.runWindows) : "нет";
+  const todayHours = formatHours(today);
+  const tomorrowHours = formatHours(tomorrow);
   return [
     `🌧 ${escapeHtml(locationName)}`,
     ...formatDay("Сегодня", today),
     ...formatDay("Завтра", tomorrow),
-    `🏃 Бег: сегодня ${run(today)} · завтра ${run(tomorrow)}`,
+    `🏃 Бег: сегодня ${formatRun(today)} · завтра ${formatRun(tomorrow)}`,
+    ...(todayHours.length > 0 ? ["", "<b>Сегодня по часам</b>", ...todayHours] : []),
+    ...(tomorrowHours.length > 0
+      ? [
+          "",
+          `<blockquote expandable><b>Завтра по часам</b>\n${tomorrowHours.join("\n")}</blockquote>`,
+        ]
+      : []),
+    ...(todayHours.length + tomorrowHours.length > 0 ? [LEGEND] : []),
   ].join("\n");
 }

@@ -27,6 +27,19 @@ export interface WindSummary {
   directions: number[];
 }
 
+export interface HourForecast {
+  hour: number;
+  /** How many models see rain in this hour. */
+  rainModelCount: number;
+  /** Min and max precipitation over the models, in mm. */
+  rainMm: { min: number; max: number };
+  /** The highest value over the models. Null when no model has data. */
+  windMax: number | null;
+  gustMax: number | null;
+  /** No model has rain and every model is inside the wind limits. */
+  good: boolean;
+}
+
 export interface DayForecast {
   /** "2026-12-13" */
   date: string;
@@ -40,8 +53,12 @@ export interface DayForecast {
   amountMm: { min: number; max: number };
   /** Null when no hour of the run hours is left or no model has wind data. */
   wind: WindSummary | null;
+  /** The hours of the run hours that are not past. */
+  hours: HourForecast[];
   /** At most 3, the longest first. */
   runWindows: HourWindow[];
+  /** Hours with good wind in which some models see rain and some do not. At most 3. */
+  chanceWindows: HourWindow[];
 }
 
 const hourOf = (point: HourPoint): number => Number(point.time.slice(11, 13));
@@ -133,22 +150,31 @@ export function analyzeDay(
           directions: windStats.flatMap((w) => (w.direction === null ? [] : [w.direction])),
         };
 
-  // Running: an hour is good when every model has data for it and passes every limit.
+  // Hour by hour. For running, an hour is good when every model has data for it and passes every limit.
   const hourMaps = perModel.map((m) => new Map(m.dayHours.map((p) => [hourOf(p), p])));
-  const goodHours: number[] = [];
+  const hours: HourForecast[] = [];
+  const chanceHours: number[] = [];
   for (let hour = thresholds.runStartHour; hour < thresholds.runEndHour; hour++) {
-    const points = hourMaps.map((map) => map.get(hour));
-    if (points.some((p) => p === undefined)) continue;
-    const ok = points.every((p) => {
-      if (p === undefined || isPast(p)) return false;
-      if (p.precipitation === null || p.windSpeed === null || p.windGusts === null) return false;
-      return (
-        p.precipitation < thresholds.rainThresholdMm &&
-        p.windSpeed <= thresholds.windRunMaxKmh &&
-        p.windGusts <= thresholds.gustRunMaxKmh
-      );
+    const points = hourMaps.flatMap((map) => map.get(hour) ?? []);
+    if (points.length < hourMaps.length || points.some(isPast)) continue;
+    const rain = points.map((p) => p.precipitation ?? 0);
+    const rainModelCount = rain.filter((mm) => mm >= thresholds.rainThresholdMm).length;
+    const winds = points.flatMap((p) => p.windSpeed ?? []);
+    const hourGusts = points.flatMap((p) => p.windGusts ?? []);
+    const windOk =
+      winds.length === points.length &&
+      hourGusts.length === points.length &&
+      Math.max(...winds) <= thresholds.windRunMaxKmh &&
+      Math.max(...hourGusts) <= thresholds.gustRunMaxKmh;
+    hours.push({
+      hour,
+      rainModelCount,
+      rainMm: { min: Math.min(...rain), max: Math.max(...rain) },
+      windMax: winds.length > 0 ? Math.max(...winds) : null,
+      gustMax: hourGusts.length > 0 ? Math.max(...hourGusts) : null,
+      good: windOk && rainModelCount === 0,
     });
-    if (ok) goodHours.push(hour);
+    if (windOk && rainModelCount > 0 && rainModelCount < points.length) chanceHours.push(hour);
   }
 
   return {
@@ -160,7 +186,9 @@ export function analyzeDay(
     rainWindows: mergeHours(perModel.flatMap((m) => m.rainHours)),
     amountMm: { min: Math.min(...sums), max: Math.max(...sums) },
     wind,
-    runWindows: longestWindows(mergeHours(goodHours)),
+    hours,
+    runWindows: longestWindows(mergeHours(hours.filter((h) => h.good).map((h) => h.hour))),
+    chanceWindows: longestWindows(mergeHours(chanceHours)),
   };
 }
 

@@ -134,7 +134,8 @@ A separate Telegram message at 07:00 (Europe/Istanbul) with the rain and wind fo
 - **Config.** `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_LOCATION_NAME` and the optional limits are in `.env.example`. Without coordinates the job logs a warning and exits 0.
 - **Rain.** A rain hour: a model has precipitation at or above `WEATHER_RAIN_THRESHOLD_MM`. Verdict: all models rain = `дождь`; some = `возможен дождь`; none = `сухо`. The models agree when all or none see rain. The amount is the min–max of the hourly sums of the day for each model. The time windows are the union of the rain hours of all models.
 - **Wind.** For the run hours (`WEATHER_RUN_HOURS`, end hour exclusive): the max mean wind and the max gust as a range over the models, and the compass direction (where the wind comes from) at the hour of the max mean wind. Past hours of today are skipped.
-- **Running windows.** A good hour: inside the run hours, no model has rain, and every model has mean wind and gusts at or below the limits. An hour with a missing value is not good. At most 3 windows a day, the longest first. No good hour: `нет`.
+- **Running windows.** A good hour: inside the run hours, no model has rain, and every model has mean wind and gusts at or below the limits. An hour with a missing value is not good. At most 3 windows a day, the longest first. No good hour: `нет`. Then the message also names the "chance" windows, if there are any: the wind is fine and at least one model, but not all, is dry.
+- **Hours.** One line for each hour inside the run hours: the min–max precipitation over the models, the highest mean wind and the highest gust. Dry hours in a row share one line. Past hours of today are skipped. The hours of tomorrow are in a collapsed quote.
 - **Failure.** The API call is retried 2 times with backoff. Then the bot sends `Прогноз погоды недоступен` and logs the error. The job does not crash.
 - **Limits.** The response body is limited to 1 MB and the request to 20 seconds.
 
@@ -142,11 +143,17 @@ Example:
 
 ```
 🌧 Хурма
-Сегодня: дождь 14–19, ~8–14 мм, модели согласны
-  ветер до 18–22 км/ч, порывы до 35–40, юг
+Сегодня: дождь 00–24, ~10–44 мм, модели согласны
+  ветер до 7–12 км/ч, порывы до 15–23, восток
 Завтра: сухо
   ветер до 8–11 км/ч, порывы до 15–18, север
-🏃 Бег: сегодня 19–21 · завтра 06–13, 15–21
+🏃 Бег: сегодня нет, шанс 09–11 · завтра 06–13, 15–21
+
+Сегодня по часам
+07 🌧 0,7–2,8 мм, ветер 11, порывы 17
+08 🌧 0,7–2,8 мм, ветер 11, порывы 18
+09 🌦 0,1–2,1 мм, ветер 12, порывы 21
+...
 ```
 
 When the models disagree, a line `Дождь видит: ECMWF, ICON` follows the wind line of that day.
