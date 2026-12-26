@@ -151,6 +151,14 @@ describe("analyzeDay", () => {
     expect(() => analyzeDay(forecasts, TODAY, NOW_LOCAL, thresholds)).toThrow(/no data/);
   });
 
+  it("skips a model with one unknown hour of rain", () => {
+    const forecasts = parseForecast(fixture("all-dry.json"));
+    forecasts[0]!.hours[14]!.precipitation = null;
+    expect(analyzeDay(forecasts, TODAY, NOW_LOCAL, thresholds).modelCount).toBe(2);
+    for (const f of forecasts) f.hours[14]!.precipitation = null;
+    expect(() => analyzeDay(forecasts, TODAY, NOW_LOCAL, thresholds)).toThrow(/no data/);
+  });
+
   it("counts a rain hour only at or above the threshold", () => {
     const forecasts = parseForecast(fixture("all-dry.json"));
     for (const f of forecasts) f.hours[10]!.precipitation = 0.19;

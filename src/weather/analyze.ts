@@ -74,7 +74,7 @@ export function longestWindows(windows: HourWindow[], limit = 3): HourWindow[] {
 
 /**
  * Analyze one day. `nowLocal` is the local time of the run in the form "2026-12-13T07:00".
- * A model without precipitation data for the day is skipped. Throws when no model is left.
+ * A model without precipitation data for every hour of the day is skipped: an unknown hour is not a dry hour. Throws when no model is left.
  * An hour of today before the current hour is past and is skipped for wind and running.
  */
 export function analyzeDay(
@@ -90,7 +90,7 @@ export function analyzeDay(
 
   const perModel = forecasts.flatMap((forecast) => {
     const dayHours = forecast.hours.filter((point) => dateOf(point) === date);
-    if (dayHours.every((point) => point.precipitation === null)) return [];
+    if (dayHours.length === 0 || dayHours.some((p) => p.precipitation === null)) return [];
     const rainHours = dayHours
       .filter((point) => (point.precipitation ?? 0) >= thresholds.rainThresholdMm)
       .map(hourOf);
