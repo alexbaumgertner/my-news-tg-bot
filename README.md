@@ -152,8 +152,26 @@ Systemd runs everything on `home-ubuntu`. The units are in `deploy/`.
 | `newsbot-pipeline.timer` → `.service` | `collect`, then `process` (`deploy/run-pipeline.sh`). Limit: 14 minutes. | Every 2 hours, at even hours `Europe/Istanbul` |
 | `newsbot-digest-morning.timer` → `newsbot-digest@morning.service` | Morning digest | 07:30 `Europe/Istanbul` |
 | `newsbot-digest-evening.timer` → `newsbot-digest@evening.service` | Evening digest | 20:30 `Europe/Istanbul` |
+| `newsbot-weather.timer` → `newsbot-weather.service` | Weather message: rain and wind for today and tomorrow (`dist/weather.js`) | 07:00 `Europe/Istanbul` |
+
+The weather message does not use the database or the lock. It needs the `WEATHER_*` variables (see below). Without `WEATHER_LAT` and `WEATHER_LON`, the job logs a warning and exits 0.
 
 The pipeline and the digest share one lock (`/var/lib/newsbot/pipeline.lock`), so they never run at once. A pipeline run skips if the lock is busy. A digest waits up to 15 minutes. A failed run does not stop the timers. The timers use `Persistent=true`, so a run that was missed while the host was off starts after the boot.
+
+### Weather message
+
+Set these variables in `/etc/my-news-tg-bot.env` (or `.env`). Never commit real coordinates. The example values are the centre of Antalya.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEATHER_LAT`, `WEATHER_LON` | none | Home coordinates, for example `36.8969` and `30.7133`. Required. |
+| `WEATHER_LOCATION_NAME` | `Погода` | Name on the first line, for example `Antalya`. |
+| `WEATHER_RAIN_THRESHOLD_MM` | `0.2` | A rain hour has at least this many mm of precipitation. |
+| `WEATHER_WIND_RUN_MAX_KMH` | `15` | Highest mean wind that is still fine for running. |
+| `WEATHER_GUST_RUN_MAX_KMH` | `30` | Highest gust that is still fine for running. |
+| `WEATHER_RUN_HOURS` | `06-21` | Hours in which you may run. The end hour is exclusive. |
+
+To try it: `pnpm weather`. To enable it on the host, install the two units and run `sudo systemctl enable --now newsbot-weather.timer`. Details: [`docs/SPEC.md` §5a](docs/SPEC.md#5a-weather-message).
 
 ### Install and operate
 

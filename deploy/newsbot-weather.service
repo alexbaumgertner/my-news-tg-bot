@@ -1,0 +1,24 @@
+# Send the weather message (rain and wind, today and tomorrow). Started by newsbot-weather.timer.
+# Install: see README, section "Schedule".
+# It does not use the database or the pipeline lock.
+
+[Unit]
+Description=my-news-tg-bot: send the weather message
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=newsbot
+Group=newsbot
+WorkingDirectory=/opt/my-news-tg-bot
+EnvironmentFile=/etc/my-news-tg-bot.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist/weather.js
+TimeoutStartSec=5min
+Restart=no
+MemoryHigh=500M
+MemoryMax=700M
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
