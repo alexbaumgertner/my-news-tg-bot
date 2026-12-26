@@ -43,10 +43,8 @@ function formatAmount(day: DayForecast): string {
 
 function formatWind(wind: WindSummary): string {
   const directions = [...new Set(wind.directions.map(compassWord))];
-  const parts = [
-    `ветер до ${formatRange(wind.speedMin, wind.speedMax)} км/ч`,
-    `порывы до ${formatRange(wind.gustMin, wind.gustMax)}`,
-  ];
+  const parts = [`ветер до ${formatRange(wind.speedMin, wind.speedMax)} км/ч`];
+  if (wind.gusts) parts.push(`порывы до ${formatRange(wind.gusts.min, wind.gusts.max)}`);
   if (directions.length > 0) parts.push(directions.join("/"));
   return parts.join(", ");
 }

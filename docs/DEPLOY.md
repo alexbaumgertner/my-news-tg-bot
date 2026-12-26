@@ -104,7 +104,7 @@ The code reads these variables (`src/config.ts`). An empty value counts as unset
 | `LLM_PRICE_CACHE_WRITE_PER_MTOK` | `1.25` |
 | `LLM_BATCH_PRICE_FACTOR` | `0.5` |
 | `SCORING_MODE` | `batch` (`batch` or `sync`) |
-| `SCORING_DAILY_CAP` | `100` |
+| `SCORING_DAILY_CAP` | `100` (per UTC day, spread evenly over the pipeline runs) |
 | `SCORING_MAX_CHARS` | `1500` |
 | `SCORING_MAX_OUTPUT_TOKENS` | `500` |
 | `COMPOSE_MAX_OUTPUT_TOKENS` | `800` |
@@ -122,6 +122,8 @@ The code reads these variables (`src/config.ts`). An empty value counts as unset
 | `HTTP_USER_AGENT` | `my-news-tg-bot/0.1` |
 | `NCBI_API_KEY` | none. Raises the PubMed rate limit. |
 | `HN_MIN_SCORE` | `100` |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, `TELEGRAM_FOLDER_TITLE` | none. All four are needed for the `tg-folder` source (step 3a). Without them, the source is skipped with one warning. |
+| `RSS_PORT` | `8790`. Port of the digest feed on `127.0.0.1`. `0` turns it off. |
 | `CONFIG_DIR` | `./config` (relative to `/opt/my-news-tg-bot`) |
 
 Minimal file:
@@ -135,6 +137,28 @@ EMBEDDINGS_API_KEY=<key>
 ```
 
 A wrong value stops the process at start. The error lists each bad variable.
+
+### 3a. Telegram chat folder (optional)
+
+The `tg-folder` source reads every channel of one chat folder. Use a dedicated Telegram account that has only these channels. The session gives full access to the account.
+
+1. Create an app at <https://my.telegram.org> (API development tools). Note `api_id` and `api_hash`.
+2. In the dedicated account, make a chat folder. Add the channels. Note the exact folder title.
+3. On your own machine (not on the host), run `pnpm tg:login`. Enter `api_id`, `api_hash`, the phone number, the code and the 2FA password if any. The script prints the session string. It writes no file.
+4. Add the four values to `/etc/my-news-tg-bot.env`:
+
+   ```ini
+   TELEGRAM_API_ID=<api_id>
+   TELEGRAM_API_HASH=<api_hash>
+   TELEGRAM_SESSION=<session string>
+   TELEGRAM_FOLDER_TITLE=<folder title>
+   ```
+
+5. Make the file private: `sudo chown newsbot:newsbot /etc/my-news-tg-bot.env && sudo chmod 600 /etc/my-news-tg-bot.env`. Systemd reads it as root. `deploy.sh` runs as `newsbot` and sources it for migrations, so `newsbot` must own it.
+6. Set `active: true` for `tg-folder` in `config/sources.yaml`. Release a tag (step 10).
+7. Check the log: `journalctl -u newsbot-pipeline -n 100 | grep -i telegram`. Look for `Telegram folder read` with the number of channels and items. `Source failed` with `not found` means the folder title is wrong. `FLOOD_WAIT` means Telegram asked for a wait: the next run tries again.
+
+Add or remove a channel in the folder in Telegram. The next run picks up the change. No deploy is needed. To revoke access, end the session in Telegram: Settings, Devices.
 
 ## 4. Interest profile
 
@@ -220,6 +244,7 @@ nb() { sudo -u newsbot bash -c "set -a; . /etc/my-news-tg-bot.env; set +a; cd /o
   If the line says that a stage was skipped, check `EMBEDDINGS_API_KEY` and `ANTHROPIC_API_KEY`.
 - [ ] **Digest, dry run.** Run `nb node dist/digest.js --slot morning --dry-run`. Expected: the digest messages on stdout, then one summary line in the form `Digest morning: <status>, 6 stories, 1 messages`. Nothing is sent and nothing is stored.
 - [ ] **Real digest.** Send `/digest` in Telegram. Expected: first `Building the digest…`, then the digest with story titles, one "why this matters to me" line for each story and a link for each story. The bot chooses the slot by the local time in your time zone: before 14:00 is morning, else evening. Press 👍 on one story and check that the button reacts. If a pipeline or digest run is active, the bot answers `Another digest or collection run is active.` Try again later. If the slot was already sent today, the bot says so.
+- [ ] **Digest feed.** `curl -s http://127.0.0.1:8790/digest.xml | head` prints RSS with the stories of the latest digests.
 - [ ] **Timers.** `systemctl list-timers 'newsbot-*'` shows a next run for the pipeline, both digests and autodeploy.
 
 If a step fails, read the logs (step 9) and fix the cause. Do not continue.

@@ -21,8 +21,8 @@ export type Verdict = "rain" | "maybe" | "dry";
 export interface WindSummary {
   speedMin: number;
   speedMax: number;
-  gustMin: number;
-  gustMax: number;
+  /** Null when no model has gust data. */
+  gusts: { min: number; max: number } | null;
   /** Directions in degrees, one for each model, at the hour of its maximum mean wind. */
   directions: number[];
 }
@@ -72,15 +72,9 @@ export function longestWindows(windows: HourWindow[], limit = 3): HourWindow[] {
     .slice(0, limit);
 }
 
-/** Round a daily sum for display. Keep the original value for the arithmetic. */
-function dailySumOf(forecast: ModelForecast, date: string, dayHours: HourPoint[]): number {
-  const fromApi = forecast.dailySum.get(date);
-  if (fromApi !== undefined) return fromApi;
-  return dayHours.reduce((sum, point) => sum + (point.precipitation ?? 0), 0);
-}
-
 /**
  * Analyze one day. `nowLocal` is the local time of the run in the form "2026-12-13T07:00".
+ * A model without precipitation data for the day is skipped. Throws when no model is left.
  * An hour of today before the current hour is past and is skipped for wind and running.
  */
 export function analyzeDay(
@@ -94,13 +88,16 @@ export function analyzeDay(
   const inRunHours = (point: HourPoint): boolean =>
     hourOf(point) >= thresholds.runStartHour && hourOf(point) < thresholds.runEndHour;
 
-  const perModel = forecasts.map((forecast) => {
+  const perModel = forecasts.flatMap((forecast) => {
     const dayHours = forecast.hours.filter((point) => dateOf(point) === date);
+    if (dayHours.every((point) => point.precipitation === null)) return [];
     const rainHours = dayHours
       .filter((point) => (point.precipitation ?? 0) >= thresholds.rainThresholdMm)
       .map(hourOf);
-    return { forecast, dayHours, rainHours, sum: dailySumOf(forecast, date, dayHours) };
+    const sum = dayHours.reduce((total, point) => total + (point.precipitation ?? 0), 0);
+    return [{ forecast, dayHours, rainHours, sum }];
   });
+  if (perModel.length === 0) throw new Error(`Weather response has no data for ${date}`);
 
   const rainModels = perModel.filter((m) => m.rainHours.length > 0).map((m) => m.forecast.model);
   const modelCount = perModel.length;
@@ -132,8 +129,7 @@ export function analyzeDay(
       : {
           speedMin: Math.min(...speeds),
           speedMax: Math.max(...speeds),
-          gustMin: gusts.length > 0 ? Math.min(...gusts) : 0,
-          gustMax: gusts.length > 0 ? Math.max(...gusts) : 0,
+          gusts: gusts.length > 0 ? { min: Math.min(...gusts), max: Math.max(...gusts) } : null,
           directions: windStats.flatMap((w) => (w.direction === null ? [] : [w.direction])),
         };
 

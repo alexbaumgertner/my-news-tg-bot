@@ -61,13 +61,14 @@ The list below is a starting point. In Phase 0 each entry is checked to see whet
 | Patient and medical organizations | RSS / parsing | Cure HHT, relevant medical associations |
 | EU and governments | RSS / parsing + translation | European Commission (Digital, Research & Innovation, Education), CORDIS, AI Act news; Germany: BMBF, DAAD, Make it in Germany; UNESCO and OECD (education); Turkey: official migration and tax sites |
 | Publishers | RSS / new-release pages | O'Reilly, Manning, Pragmatic Bookshelf, popular-science publishers; new releases on my topics only |
-| Telegram channels | Public web preview `t.me/s/<channel>` (decided); no account, so no risk for my personal account. Channels with the preview disabled need MTProto (v1) | The channel list is private and is not kept in this repository |
+| Telegram channels | Public web preview `t.me/s/<channel>` (`telegram_web`, no account). Channels without a preview, and private channels: MTProto (`telegram_folder`) with a dedicated user account. The bot reads every broadcast channel of one chat folder. The folder title is in env. Read-only | The channel list is private and is not kept in this repository |
 | Science and tech magazines | RSS | Nature, Quanta, Scientific American, New Scientist, MIT Technology Review, Ars Technica, WIRED, IEEE Spectrum, The Verge, Space.com, NASA, Universe Today, The Conversation, EdSurge |
 | Aggregators (fallback) | API / RSS | Hacker News (score threshold), Techmeme, Google News RSS for key queries |
 | German and Turkish | RSS + translation | heise, t3n, Deutschlandfunk (science). Also reading material for German practice |
 
 **Rules**
 
+- The `telegram_folder` source reads one chat folder with a dedicated Telegram account (GramJS, MTProto). The session gives full access to the account, so the account holds only the channels. The reader never joins, sends, reacts or marks posts as read. It resolves the folder on each run, so a channel added to or removed from the folder takes effect in the next run with no deploy. The last post id per channel is in `telegram_channel_state`. A public channel that is both in the folder and a `telegram_web` source gives the same permalink, so exact URL dedup keeps one item. Channel titles are only in item metadata. The repository, logs and tests hold no channel name, folder title, phone number, `api_id`, `api_hash` or session.
 - Some Telegram channels re-share paid magazines, newspapers and books as files. The bot uses such posts only as a signal that a new issue or book exists. The bot links to the publisher's page, never to the file.
 - If more than 90% of a source's items are rejected for 2 weeks in a row, the bot proposes disabling it.
 - Scraping respects `robots.txt` and site terms. Full texts are never forwarded to Telegram: only my own short summary and a link.
@@ -129,9 +130,9 @@ Buttons: 👍 · 👎 · More like this · Already knew · More details.
 
 A separate Telegram message at 07:00 (Europe/Istanbul) with the rain and wind forecast for today and tomorrow. It is independent of the news pipeline: no database, no pipeline lock. Entry point: `dist/weather.js`, started by `newsbot-weather.timer`.
 
-- **Source.** Open-Meteo Forecast API (no key) with three models: `ecmwf_ifs025`, `icon_seamless`, `gfs_seamless`. A model that is missing or has only nulls is skipped. The rules then use the models that remain.
+- **Source.** Open-Meteo Forecast API (no key) with three models: `ecmwf_ifs025`, `icon_seamless`, `gfs_seamless`. A model that is missing or has only nulls is skipped. The rules then use the models that remain. Precipitation and gusts in the API are for the hour before the timestamp, so the parser moves them back by one hour.
 - **Config.** `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_LOCATION_NAME` and the optional limits are in `.env.example`. Without coordinates the job logs a warning and exits 0.
-- **Rain.** A rain hour: a model has precipitation at or above `WEATHER_RAIN_THRESHOLD_MM`. Verdict: all models rain = `дождь`; some = `возможен дождь`; none = `сухо`. The models agree when all or none see rain. The amount is the min–max of the model daily sums. The time windows are the union of the rain hours of all models.
+- **Rain.** A rain hour: a model has precipitation at or above `WEATHER_RAIN_THRESHOLD_MM`. Verdict: all models rain = `дождь`; some = `возможен дождь`; none = `сухо`. The models agree when all or none see rain. The amount is the min–max of the hourly sums of the day for each model. The time windows are the union of the rain hours of all models.
 - **Wind.** For the run hours (`WEATHER_RUN_HOURS`, end hour exclusive): the max mean wind and the max gust as a range over the models, and the compass direction (where the wind comes from) at the hour of the max mean wind. Past hours of today are skipped.
 - **Running windows.** A good hour: inside the run hours, no model has rain, and every model has mean wind and gusts at or below the limits. An hour with a missing value is not good. At most 3 windows a day, the longest first. No good hour: `нет`.
 - **Failure.** The API call is retried 2 times with backoff. Then the bot sends `Прогноз погоды недоступен` and logs the error. The job does not crash.
@@ -227,7 +228,7 @@ Every table has `user_id`.
 
 - Daily (~$0.16) and monthly ($5) LLM spend limits are set in config; usage is recorded in `llm_usage`.
 - Only the cheapest model is used, for scoring and for writing.
-- The pre-filter does most of the work. LLM scoring gets a hard cap of stories per day (start at 100) and only the first ~1,500 characters of each text.
+- The pre-filter does most of the work. LLM scoring gets a hard cap of stories per day (start at 100), spread evenly over the pipeline runs of the UTC day, and only the first ~1,500 characters of each text.
 - Scoring goes through the Batch API between digests; the profile is a cached prompt prefix.
 - Books and the "filtered out" footer use no LLM at all.
 - After one week, compare real spend with the limit and tune the cap.

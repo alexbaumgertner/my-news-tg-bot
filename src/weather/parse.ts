@@ -12,7 +12,9 @@ export const MODEL_LABELS: Record<WeatherModel, string> = {
 
 export const FORECAST_TIME_ZONE = "Europe/Istanbul";
 
-/** One hour of one model. A value is null when the model has no data for the hour. */
+/**
+ * One hour of one model: the hour that starts at `time`. A value is null when the model has no data for the hour.
+ */
 export interface HourPoint {
   /** Local time, for example "2026-12-13T14:00". */
   time: string;
@@ -25,21 +27,26 @@ export interface HourPoint {
 export interface ModelForecast {
   model: WeatherModel;
   hours: HourPoint[];
-  /** The daily precipitation sum by date ("2026-12-13"), when the model gives it. */
-  dailySum: Map<string, number>;
 }
 
 const numberArray = z.array(z.number().nullable());
 
 const responseSchema = z.object({
   hourly: z.object({ time: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)) }).loose(),
-  daily: z.object({ time: z.array(z.string()) }).loose(),
 });
 
 function column(source: Record<string, unknown>, key: string, length: number): (number | null)[] {
   const parsed = numberArray.safeParse(source[key]);
   if (!parsed.success || parsed.data.length !== length) return Array<null>(length).fill(null);
   return parsed.data.map((value) => (Number.isFinite(value) ? value : null));
+}
+
+/**
+ * Open-Meteo gives precipitation and gusts for the hour BEFORE the timestamp: the value at
+ * 15:00 is the rain from 14:00 to 15:00. Move them back, so index 14 holds the hour 14–15.
+ */
+function fromPrecedingHour(values: (number | null)[]): (number | null)[] {
+  return [...values.slice(1), null];
 }
 
 /**
@@ -50,14 +57,14 @@ function column(source: Record<string, unknown>, key: string, length: number): (
 export function parseForecast(json: unknown): ModelForecast[] {
   const parsed = responseSchema.safeParse(json);
   if (!parsed.success) throw new Error("Weather response has an unexpected shape");
-  const { hourly, daily } = parsed.data;
+  const { hourly } = parsed.data;
   const length = hourly.time.length;
   const forecasts: ModelForecast[] = [];
   for (const model of WEATHER_MODELS) {
-    const precipitation = column(hourly, `precipitation_${model}`, length);
+    const precipitation = fromPrecedingHour(column(hourly, `precipitation_${model}`, length));
     if (precipitation.every((value) => value === null)) continue;
     const speed = column(hourly, `wind_speed_10m_${model}`, length);
-    const gusts = column(hourly, `wind_gusts_10m_${model}`, length);
+    const gusts = fromPrecedingHour(column(hourly, `wind_gusts_10m_${model}`, length));
     const direction = column(hourly, `wind_direction_10m_${model}`, length);
     const hours = hourly.time.map((time, i): HourPoint => ({
       time,
@@ -66,13 +73,7 @@ export function parseForecast(json: unknown): ModelForecast[] {
       windGusts: gusts[i] ?? null,
       windDirection: direction[i] ?? null,
     }));
-    const sums = column(daily, `precipitation_sum_${model}`, daily.time.length);
-    const dailySum = new Map<string, number>();
-    daily.time.forEach((date, i) => {
-      const sum = sums[i];
-      if (sum !== null && sum !== undefined) dailySum.set(date, sum);
-    });
-    forecasts.push({ model, hours, dailySum });
+    forecasts.push({ model, hours });
   }
   if (forecasts.length === 0) throw new Error("Weather response has no usable model");
   return forecasts;

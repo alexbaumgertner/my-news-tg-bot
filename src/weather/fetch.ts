@@ -20,11 +20,11 @@ export function forecastUrl(lat: number, lon: number): string {
     latitude: String(lat),
     longitude: String(lon),
     hourly: "precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m",
-    daily: "precipitation_sum",
     wind_speed_unit: "kmh",
     models: WEATHER_MODELS.join(","),
     timezone: FORECAST_TIME_ZONE,
-    forecast_days: "2",
+    // The last hour of tomorrow is in the first value of the day after (see parse.ts).
+    forecast_days: "3",
   });
   return `${BASE_URL}?${params.toString()}`;
 }

@@ -66,6 +66,14 @@ const envSchema = z.object({
   HTTP_USER_AGENT: z.string().min(1).default("my-news-tg-bot/0.1"),
   NCBI_API_KEY: z.string().optional(),
   HN_MIN_SCORE: z.coerce.number().int().min(0).default(100),
+  // MTProto reader for `telegram_folder` sources. All four are optional. Without all of them,
+  // the source is skipped with one warning. See docs/DEPLOY.md.
+  TELEGRAM_API_ID: z.coerce.number().int().positive().optional(),
+  TELEGRAM_API_HASH: z.string().min(1).optional(),
+  TELEGRAM_SESSION: z.string().min(1).optional(),
+  TELEGRAM_FOLDER_TITLE: z.string().min(1).optional(),
+  // Digest feed (RSS) on 127.0.0.1. 0 turns it off.
+  RSS_PORT: z.coerce.number().int().min(0).max(65_535).default(8790),
   CONFIG_DIR: z.string().min(1).default("./config"),
   // Weather message (SPEC section 5a). Without coordinates, the weather job logs a warning and exits.
   WEATHER_LAT: z.coerce.number().min(-90).max(90).optional(),
@@ -102,7 +110,16 @@ export function feedbackConfig(env: Env): FeedbackConfig {
 export const sourceSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  type: z.enum(["rss", "arxiv", "pubmed", "clinicaltrials", "hn", "telegram_web", "html"]),
+  type: z.enum([
+    "rss",
+    "arxiv",
+    "pubmed",
+    "clinicaltrials",
+    "hn",
+    "telegram_web",
+    "telegram_folder",
+    "html",
+  ]),
   url: z.string().url(),
   language: z.string().length(2),
   topics: z.array(z.string()).default([]),

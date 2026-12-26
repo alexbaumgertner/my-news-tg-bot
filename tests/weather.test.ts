@@ -41,8 +41,19 @@ describe("parseForecast", () => {
       "icon_seamless",
       "gfs_seamless",
     ]);
-    expect(forecasts[0]?.hours).toHaveLength(48);
-    expect(forecasts[0]?.dailySum.get(TODAY)).toBe(10);
+    expect(forecasts[0]?.hours).toHaveLength(72);
+  });
+
+  it("moves precipitation and gusts back to the hour in which they happen", () => {
+    const json = fixture("all-dry.json") as { hourly: Record<string, number[]> };
+    // The API value at 15:00 is for 14:00–15:00. The wind speed is for 15:00 itself.
+    json.hourly["precipitation_ecmwf_ifs025"]![15] = 7;
+    json.hourly["wind_gusts_10m_ecmwf_ifs025"]![15] = 77;
+    json.hourly["wind_speed_10m_ecmwf_ifs025"]![15] = 55;
+    const hours = parseForecast(json)[0]!.hours;
+    expect(hours[14]).toMatchObject({ precipitation: 7, windGusts: 77 });
+    expect(hours[15]).toMatchObject({ windSpeed: 55 });
+    expect(hours[15]!.precipitation).toBe(0);
   });
 
   it("drops a model that is missing or has only nulls", () => {
@@ -55,23 +66,18 @@ describe("parseForecast", () => {
     expect(parseForecast(json).map((f) => f.model)).not.toContain("icon_seamless");
   });
 
-  it("treats null values as no data and falls back to the hourly sum", () => {
-    const json = fixture("all-rain.json") as {
-      hourly: Record<string, (number | null)[]>;
-      daily: Record<string, unknown>;
-    };
+  it("treats null values as no data in the wind columns", () => {
+    const json = fixture("all-rain.json") as { hourly: Record<string, (number | null)[]> };
     json.hourly["wind_speed_10m_gfs_seamless"] = json.hourly["time"]!.map(() => null);
-    delete json.daily["precipitation_sum_gfs_seamless"];
     const gfs = parseForecast(json).find((f) => f.model === "gfs_seamless")!;
     expect(gfs.hours[0]?.windSpeed).toBeNull();
-    expect(gfs.dailySum.size).toBe(0);
     const day = analyzeDay([gfs], TODAY, NOW_LOCAL, thresholds);
     expect(day.amountMm.max).toBe(4);
   });
 
   it("throws on an invalid shape or when no model is usable", () => {
     expect(() => parseForecast({})).toThrow();
-    expect(() => parseForecast({ hourly: { time: [] }, daily: { time: [] } })).toThrow(/usable/);
+    expect(() => parseForecast({ hourly: { time: [] } })).toThrow(/usable/);
   });
 });
 
@@ -101,7 +107,7 @@ describe("analyzeDay", () => {
     expect(day.agree).toBe(true);
     expect(day.rainWindows).toEqual([{ start: 14, end: 19 }]);
     expect(day.amountMm).toEqual({ min: 4, max: 12 });
-    expect(day.wind).toMatchObject({ speedMin: 18, speedMax: 22, gustMin: 35, gustMax: 40 });
+    expect(day.wind).toMatchObject({ speedMin: 18, speedMax: 22, gusts: { min: 35, max: 40 } });
     expect(day.runWindows).toEqual([
       { start: 7, end: 14 },
       { start: 19, end: 21 },
@@ -133,6 +139,16 @@ describe("analyzeDay", () => {
     );
     expect(day.modelCount).toBe(2);
     expect(day.verdict).toBe("dry");
+  });
+
+  it("skips a model without data for the day instead of calling it dry", () => {
+    const forecasts = parseForecast(fixture("all-rain.json"));
+    for (const p of forecasts[0]!.hours) p.precipitation = null;
+    const day = analyzeDay(forecasts, TODAY, NOW_LOCAL, thresholds);
+    expect(day.modelCount).toBe(2);
+    expect(day.verdict).toBe("rain");
+    for (const f of forecasts) for (const p of f.hours) p.precipitation = null;
+    expect(() => analyzeDay(forecasts, TODAY, NOW_LOCAL, thresholds)).toThrow(/no data/);
   });
 
   it("counts a rain hour only at or above the threshold", () => {
@@ -278,7 +294,7 @@ describe("fetchForecast", () => {
   it("builds the URL with the models", () => {
     const url = forecastUrl(36.8969, 30.7133);
     expect(url).toContain("models=ecmwf_ifs025%2Cicon_seamless%2Cgfs_seamless");
-    expect(url).toContain("forecast_days=2");
+    expect(url).toContain("forecast_days=3");
     expect(url).toContain("wind_speed_unit=kmh");
   });
 
