@@ -203,7 +203,7 @@ Every table has `user_id`.
 
 - Daily (~$0.16) and monthly ($5) LLM spend limits are set in config; usage is recorded in `llm_usage`.
 - Only the cheapest model is used, for scoring and for writing.
-- The pre-filter does most of the work. LLM scoring gets a hard cap of stories per day (start at 100) and only the first ~1,500 characters of each text.
+- The pre-filter does most of the work. LLM scoring gets a hard cap of stories per day (start at 100), spread evenly over the pipeline runs of the UTC day, and only the first ~1,500 characters of each text.
 - Scoring goes through the Batch API between digests; the profile is a cached prompt prefix.
 - Books and the "filtered out" footer use no LLM at all.
 - After one week, compare real spend with the limit and tune the cap.
