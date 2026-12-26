@@ -75,6 +75,23 @@ const envSchema = z.object({
   // Digest feed (RSS) on 127.0.0.1. 0 turns it off.
   RSS_PORT: z.coerce.number().int().min(0).max(65_535).default(8790),
   CONFIG_DIR: z.string().min(1).default("./config"),
+  // Weather message (SPEC section 5a). Without coordinates, the weather job logs a warning and exits.
+  WEATHER_LAT: z.coerce.number().min(-90).max(90).optional(),
+  WEATHER_LON: z.coerce.number().min(-180).max(180).optional(),
+  WEATHER_LOCATION_NAME: z.string().min(1).default("Погода"),
+  // A rain hour: precipitation of a model at or above this value, in mm per hour.
+  WEATHER_RAIN_THRESHOLD_MM: z.coerce.number().positive().default(0.2),
+  WEATHER_WIND_RUN_MAX_KMH: z.coerce.number().positive().default(15),
+  WEATHER_GUST_RUN_MAX_KMH: z.coerce.number().positive().default(30),
+  // Hours in which a run is allowed, "HH-HH". The end hour is exclusive: "06-21" means 06:00 to 21:00.
+  WEATHER_RUN_HOURS: z
+    .string()
+    .regex(/^\d{1,2}-\d{1,2}$/, 'use the form "06-21"')
+    .refine((value) => {
+      const [start, end] = value.split("-").map(Number) as [number, number];
+      return start < end && end <= 24;
+    }, "the start hour must be before the end hour, and the end hour at most 24")
+    .default("06-21"),
 });
 
 export type Env = z.infer<typeof envSchema>;

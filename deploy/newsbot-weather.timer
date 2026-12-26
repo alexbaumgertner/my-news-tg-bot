@@ -1,0 +1,13 @@
+# Send the weather message at 07:00 Europe/Istanbul.
+
+[Unit]
+Description=my-news-tg-bot: weather message at 07:00 Europe/Istanbul
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 Europe/Istanbul
+Persistent=true
+RandomizedDelaySec=0
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

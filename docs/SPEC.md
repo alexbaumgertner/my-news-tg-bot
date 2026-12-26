@@ -126,6 +126,31 @@ Buttons: 👍 · 👎 · More like this · Already knew · More details.
 
 **Books block.** New book releases are not summarized by the LLM. They are listed at the end of the evening digest, one line each (title, author, link), at most 5. This costs almost nothing in tokens.
 
+## 5a. Weather message
+
+A separate Telegram message at 07:00 (Europe/Istanbul) with the rain and wind forecast for today and tomorrow. It is independent of the news pipeline: no database, no pipeline lock. Entry point: `dist/weather.js`, started by `newsbot-weather.timer`.
+
+- **Source.** Open-Meteo Forecast API (no key) with three models: `ecmwf_ifs025`, `icon_seamless`, `gfs_seamless`. A model that is missing, or that has no value for some hour of a day, is skipped for that day. The rules then use the models that remain. Precipitation and gusts in the API are for the hour before the timestamp, so the parser moves them back by one hour.
+- **Config.** `WEATHER_LAT`, `WEATHER_LON`, `WEATHER_LOCATION_NAME` and the optional limits are in `.env.example`. Without coordinates the job logs a warning and exits 0.
+- **Rain.** A rain hour: a model has precipitation at or above `WEATHER_RAIN_THRESHOLD_MM`. Verdict: all models rain = `дождь`; some = `возможен дождь`; none = `сухо`. The models agree when all or none see rain. The amount is the min–max of the hourly sums of the day for each model. The time windows are the union of the rain hours of all models.
+- **Wind.** For the run hours (`WEATHER_RUN_HOURS`, end hour exclusive): the max mean wind and the max gust as a range over the models, and the compass direction (where the wind comes from) at the hour of the max mean wind. Past hours of today are skipped.
+- **Running windows.** A good hour: inside the run hours, no model has rain, and every model has mean wind and gusts at or below the limits. An hour with a missing value is not good. At most 3 windows a day, the longest first. No good hour: `нет`.
+- **Failure.** The API call is retried 2 times with backoff. Then the bot sends `Прогноз погоды недоступен` and logs the error. The job does not crash.
+- **Limits.** The response body is limited to 1 MB and the request to 20 seconds.
+
+Example:
+
+```
+🌧 Хурма
+Сегодня: дождь 14–19, ~8–14 мм, модели согласны
+  ветер до 18–22 км/ч, порывы до 35–40, юг
+Завтра: сухо
+  ветер до 8–11 км/ч, порывы до 15–18, север
+🏃 Бег: сегодня 19–21 · завтра 06–13, 15–21
+```
+
+When the models disagree, a line `Дождь видит: ECMWF, ICON` follows the wind line of that day.
+
 ## 6. Languages and English practice
 
 The digest also trains my English from B2 toward C1. This is an example of *context-driven learning*: learning built into reading I do anyway.
