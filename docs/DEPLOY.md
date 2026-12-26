@@ -104,7 +104,7 @@ The code reads these variables (`src/config.ts`). An empty value counts as unset
 | `LLM_PRICE_CACHE_WRITE_PER_MTOK` | `1.25` |
 | `LLM_BATCH_PRICE_FACTOR` | `0.5` |
 | `SCORING_MODE` | `batch` (`batch` or `sync`) |
-| `SCORING_DAILY_CAP` | `100` |
+| `SCORING_DAILY_CAP` | `100` (per UTC day, spread evenly over the pipeline runs) |
 | `SCORING_MAX_CHARS` | `1500` |
 | `SCORING_MAX_OUTPUT_TOKENS` | `500` |
 | `COMPOSE_MAX_OUTPUT_TOKENS` | `800` |

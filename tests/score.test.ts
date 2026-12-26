@@ -4,7 +4,7 @@ import { evaluateGolden, keepMetrics } from "../src/golden/eval.js";
 import { AnthropicProvider, readLimitedText } from "../src/llm/anthropic.js";
 import { costUsd, estimateCostUsd, type Pricing } from "../src/llm/pricing.js";
 import { FakeProvider, type LlmUsage } from "../src/llm/provider.js";
-import { runScoring, type ScoringOptions } from "../src/llm/score.js";
+import { pacedCap, runScoring, type ScoringOptions } from "../src/llm/score.js";
 import { buildScorePrompt, parseScore, renderStory } from "../src/llm/score-schema.js";
 import type {
   BatchEntry,
@@ -70,7 +70,7 @@ class MemoryStore implements ScoringStore {
 
   constructor(
     readonly candidates: Candidate[],
-    private readonly now: Date,
+    private readonly now: Date | (() => Date),
   ) {}
 
   async spentSince(since: Date) {
@@ -96,7 +96,7 @@ class MemoryStore implements ScoringStore {
   }
   async recordUsage(_model: string, _usage: LlmUsage, cost: number, key?: string) {
     if (key && this.usage.some((u) => u.key === key)) return false;
-    this.usage.push({ cost, at: this.now, key });
+    this.usage.push({ cost, at: this.now instanceof Date ? this.now : this.now(), key });
     return true;
   }
   async saveBatch(batch: { providerBatchId: string; entries: BatchEntry[] } & ScoreMeta) {
@@ -107,7 +107,8 @@ class MemoryStore implements ScoringStore {
   }
 }
 
-const NOW = new Date("2026-06-10T12:00:00Z");
+// Late in the UTC day, so the whole daily cap is open. The pace has its own tests.
+const NOW = new Date("2026-06-10T22:00:00Z");
 
 function stories(n: number): Candidate[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -220,6 +221,22 @@ describe("pricing", () => {
       false,
     );
     expect(estimate).toBeGreaterThan(real);
+  });
+});
+
+describe("pacedCap", () => {
+  const at = (time: string) => pacedCap(100, new Date(`2026-06-10T${time}Z`));
+
+  it("grows over the UTC day up to the full cap", () => {
+    expect(at("00:00:00")).toBe(9);
+    expect(at("11:00:00")).toBe(55);
+    expect(at("22:00:00")).toBe(100);
+    expect(at("23:59:59")).toBe(100);
+  });
+
+  it("keeps a cap of zero closed and a cap of one open", () => {
+    expect(pacedCap(0, NOW)).toBe(0);
+    expect(pacedCap(1, new Date("2026-06-10T00:00:00Z"))).toBe(1);
   });
 });
 
@@ -390,6 +407,25 @@ describe("runScoring (batch)", () => {
     await runScoring(options(store, provider, { mode: "batch", dailyCap: 4 }));
     const second = await runScoring(options(store, provider, { mode: "batch", dailyCap: 6 }));
     expect(second.submitted).toBe(2);
+  });
+
+  it("spreads the daily cap over the runs of the day", async () => {
+    let clock = NOW;
+    const store = new MemoryStore(stories(500), () => clock);
+    const provider = new FakeProvider(() => validJson);
+    const submitted: number[] = [];
+    // The timer runs every 2 hours, at odd UTC hours.
+    for (let hour = 1; hour < 24; hour += 2) {
+      clock = new Date(Date.UTC(2026, 5, 10, hour));
+      const report = await runScoring(
+        options(store, provider, { mode: "batch", now: () => clock }),
+      );
+      submitted.push(report.submitted);
+      expect(report.stopReason).toBe(hour < 23 ? "daily_pace" : "daily_cap");
+    }
+    expect(submitted.reduce((sum, n) => sum + n, 0)).toBe(100);
+    expect(Math.max(...submitted)).toBeLessThanOrEqual(13);
+    expect(Math.min(...submitted)).toBeGreaterThan(0);
   });
 
   it("skips invalid batch output", async () => {

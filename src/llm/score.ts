@@ -8,7 +8,12 @@ import type { BatchEntry, Candidate, ScoringStore } from "./score-store.js";
 /** Stop a sync run after this many provider errors in a row. */
 const MAX_CONSECUTIVE_ERRORS = 3;
 
-export type ScoringStopReason = "daily_cap" | "daily_budget" | "monthly_budget" | "provider_errors";
+const HOUR_MS = 60 * 60 * 1000;
+/** Time between two pipeline runs. Keep it equal to deploy/newsbot-pipeline.timer. */
+const RUN_INTERVAL_MS = 2 * HOUR_MS;
+
+export type ScoringStopReason =
+  "daily_pace" | "daily_cap" | "daily_budget" | "monthly_budget" | "provider_errors";
 
 export interface ScoringReport {
   status: "ok" | "no_api_key";
@@ -52,6 +57,17 @@ export function startOfUtcMonth(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
+/**
+ * The part of the daily cap that may be used by now. It grows evenly over the UTC day, so
+ * the first run does not take the whole cap and stories from later in the day get scores too.
+ * Each run may also use the share of the time until the next run. An unused share is kept.
+ */
+export function pacedCap(dailyCap: number, now: Date): number {
+  const elapsed = now.getTime() - startOfUtcDay(now).getTime();
+  const share = Math.min(1, (elapsed + RUN_INTERVAL_MS) / (24 * HOUR_MS));
+  return Math.ceil(dailyCap * share);
+}
+
 function customIdFor(candidate: Pick<Candidate, "storyId" | "itemId">): string {
   return `s${candidate.storyId}-i${candidate.itemId}`;
 }
@@ -61,7 +77,8 @@ function customIdFor(candidate: Pick<Candidate, "storyId" | "itemId">): string {
  * - Without a provider: log an error and return. Never throw.
  * - Batch mode: read the pending batches that ended, then send one new batch.
  * - Sync mode: one call per story.
- * The daily cap and both budgets stop the run before the next request.
+ * The daily cap is spread over the day (see `pacedCap`).
+ * The cap and both budgets stop the run before the next request.
  */
 export async function runScoring(options: ScoringOptions): Promise<ScoringReport> {
   const { store, provider, logger, profile } = options;
@@ -176,23 +193,33 @@ export async function runScoring(options: ScoringOptions): Promise<ScoringReport
   const callsToday = await store.scoredCallsSince(startOfUtcDay(clock));
   // A story in a pending batch will be paid for. Count it now.
   const reserved = pendingEntries.length * estimate;
-  const capLeft = Math.max(0, options.dailyCap - callsToday - pendingEntries.length);
+  const capNow = pacedCap(options.dailyCap, clock);
+  const capLeft = Math.max(0, capNow - callsToday - pendingEntries.length);
   const dayRoom = options.dailyLimitUsd - spentDay - reserved;
   const monthRoom = options.monthlyLimitUsd - spentMonth - reserved;
   const budgetLeft = Math.max(0, Math.floor(Math.min(dayRoom, monthRoom) / estimate));
   const limit = Math.min(capLeft, budgetLeft);
   const limitReason: ScoringStopReason =
-    capLeft <= budgetLeft ? "daily_cap" : dayRoom <= monthRoom ? "daily_budget" : "monthly_budget";
+    capLeft <= budgetLeft
+      ? capNow < options.dailyCap
+        ? "daily_pace"
+        : "daily_cap"
+      : dayRoom <= monthRoom
+        ? "daily_budget"
+        : "monthly_budget";
 
   const fetched = await store.findCandidates(limit + pendingStoryIds.size, options.maxChars);
   const candidates = fetched.filter((c) => !pendingStoryIds.has(c.storyId)).slice(0, limit);
   // The limit stopped the run only when it cut the list.
   if (candidates.length >= limit) {
     report.stopReason = limitReason;
-    logger.warn(
-      { limit: limitReason, callsToday, spentDay, spentMonth },
-      "Scoring limit reached. No more stories are scored now.",
-    );
+    const details = { limit: limitReason, callsToday, spentDay, spentMonth };
+    // The pace cuts most runs on a busy day. That is normal, so it is not a warning.
+    if (limitReason === "daily_pace") {
+      logger.info({ ...details, capNow }, "Scoring share of this run is used. The rest waits.");
+    } else {
+      logger.warn(details, "Scoring limit reached. No more stories are scored now.");
+    }
   }
   if (candidates.length === 0) return report;
 
