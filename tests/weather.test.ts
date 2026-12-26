@@ -231,7 +231,8 @@ describe("message", () => {
     buildWeatherMessage(fixture(name), "Хурма", thresholds, now);
 
   it("formats rain today and a dry tomorrow", () => {
-    expect(build("all-rain.json")).toBe(
+    const summary = build("all-rain.json").split("\n\n")[0];
+    expect(summary).toBe(
       [
         "🌧 Хурма",
         "Сегодня: дождь 14–19, ~4–12 мм, модели согласны",
@@ -243,6 +244,46 @@ describe("message", () => {
     );
   });
 
+  it("lists the hours: rain hour by hour, dry hours together, tomorrow collapsed", () => {
+    const [, today, tomorrow] = build("all-rain.json").split("\n\n");
+    const lines = today!.split("\n");
+    expect(lines[0]).toBe("<b>Сегодня по часам</b>");
+    expect(lines[1]).toMatch(/^07–14 ✅ сухо, ветер \d+, порывы \d+$/);
+    expect(lines.slice(2, 7).map((l) => l.slice(0, 5))).toEqual([
+      "14 🌦",
+      "15 🌧",
+      "16 🌧",
+      "17 🌧",
+      "18 🌦",
+    ]);
+    expect(lines[2]).toMatch(/^14 🌦 0–2 мм, ветер \d+, порывы \d+$/);
+    expect(lines[7]).toMatch(/^19–21 ✅ сухо/);
+    expect(lines).toHaveLength(8);
+    expect(tomorrow).toMatch(
+      /^<blockquote expandable><b>Завтра по часам<\/b>\n06–21 ✅ .*<\/blockquote>\n✅ /,
+    );
+  });
+
+  it("names a chance window when only some models see rain", () => {
+    // Every hour of today has rain in two models. GFS is dry from 9 to 11.
+    const json = fixture("all-dry.json") as { hourly: Record<string, number[]> };
+    for (let i = 1; i <= 24; i++) {
+      json.hourly["precipitation_ecmwf_ifs025"]![i] = 2;
+      json.hourly["precipitation_icon_seamless"]![i] = 1.5;
+      json.hourly["precipitation_gfs_seamless"]![i] = i === 10 || i === 11 ? 0.1 : 0.7;
+    }
+    const text = buildWeatherMessage(json, "Хурма", thresholds, NOW);
+    expect(text).toContain("🏃 Бег: сегодня нет, шанс 09–11 · завтра 06–21");
+    expect(text).toContain("09 🌦 0,1–2 мм,");
+    expect(text).toContain("11 🌧 0,7–2 мм,");
+  });
+
+  it("leaves out the hours of today when the run hours are over", () => {
+    const text = build("all-dry.json", new Date("2026-12-13T19:00:00Z"));
+    expect(text).not.toContain("Сегодня по часам");
+    expect(text).toContain("Завтра по часам");
+  });
+
   it("adds a line with the models that see rain when they disagree", () => {
     const lines = build("disagree.json").split("\n");
     expect(lines[1]).toBe("Сегодня: возможен дождь 10–15, ~0–3 мм, модели расходятся");
@@ -250,7 +291,8 @@ describe("message", () => {
   });
 
   it("writes нет when no hour is good", () => {
-    expect(build("windy.json")).toContain("🏃 Бег: сегодня нет · завтра нет");
+    expect(build("windy.json")).toContain("🏃 Бег: сегодня нет · завтра нет\n");
+    expect(build("windy.json")).toContain("▫️ сухо, ветер");
   });
 
   it("escapes the location name", () => {
